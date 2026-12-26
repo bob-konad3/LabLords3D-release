@@ -31,7 +31,7 @@ Where this section and the older notes disagree, this section is right.
   `LabLords3D.exe`.
 - Known: the police shakedown convoy cannot reach 19 far blocks on the map's edge, so no convoy comes there. A few walkers can stand in
   shallow water. Some trees stand in crop fields.
-- **Browser version** (24 December): this source built for `wasm32-unknown-unknown`. The original version's is at https://elizoidski.github.io/LabLords3D/. `web/build.ps1`
+- **Browser version** (24 December): this source built for `wasm32-unknown-unknown`. This version's is at https://bob-konad3.github.io/LabLords3D-release/. `web/build.ps1`
   writes the whole site to `target\web`. `src/web.rs` and `web/lablords.js` are the two halves of what only the browser needs: the save (the
   browser's local storage, same format as the file), the voices (fetched one at a time from `voices/`, not built in), pointer and keys.
   `web/gl.js` and `web/audio.js` come from miniquad and quad-snd: replace them when those crates change version.

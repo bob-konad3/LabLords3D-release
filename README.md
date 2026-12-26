@@ -46,8 +46,8 @@ original v9 code. The one rule change is how crew walk (below).
 - Every gang's crew walks straight through buildings and walls. Other rules, prices and AI are unchanged.
 
 ## Play in the browser
-**https://elizoidski.github.io/LabLords3D/** is the browser build of the original version, with nothing to download. It does not have this
-version's autosave and Discord presence. It needs a computer with a mouse and keyboard and a current Chrome, Edge or Firefox. F5 or the pause
+**https://bob-konad3.github.io/LabLords3D-release/** is this version in the browser, with nothing to download. It has the autosave too; Discord
+presence is only in the Windows version. It needs a computer with a mouse and keyboard and a current Chrome, Edge or Firefox. F5 or the pause
 menu saves, but the slot is kept by that browser on that computer: clearing the site's data deletes it, and it is separate from the Windows
 version's saves. Alt+1..0 saves a crew group, because browsers keep Ctrl+number for their tabs.
 
