@@ -6,7 +6,7 @@ use crate::theme::{BLUE, DIM, GOLD, MUTED};
 use std::sync::mpsc::{channel, Receiver};
 
 /// Shown on the title screen and the menu.
-pub const VERSION: &str = "v3 - The Living World";
+pub const VERSION: &str = "v3.1 - Everybody Moves";
 /// Pixels along one side of the painted map.
 const MAP_PX: usize = 640;
 
@@ -43,10 +43,13 @@ pub struct Hud {
     /// game time of the last autosave, and the one being written
     pub auto_t: f32,
     pub auto_job: Option<save::Writing>,
+    /// the display settings while they are open, and what the window was last told (display.rs)
+    pub display: Option<display::Page>,
+    pub told: display::Told,
 }
 impl Hud {
     pub fn new() -> Hud {
-        Hud { map: false, map_z: 1.0, map_at: (WW / 2.0, WH / 2.0), tex: None, tex_for: usize::MAX, job: None, holds: vec![], holds_t: -9.0, area: usize::MAX, area_t: 0.0, seen: vec![-999.0; areas::AREAS.len()], banner: None, fade: 1.0, demo: None, diff: 1, fs: false, vol: [1.0, 1.0], quit: false, saved: None, slots: None, auto_t: 0.0, auto_job: None }
+        Hud { map: false, map_z: 1.0, map_at: (WW / 2.0, WH / 2.0), tex: None, tex_for: usize::MAX, job: None, holds: vec![], holds_t: -9.0, area: usize::MAX, area_t: 0.0, seen: vec![-999.0; areas::AREAS.len()], banner: None, fade: 1.0, demo: None, diff: 1, fs: false, vol: [1.0, 1.0], quit: false, saved: None, slots: None, auto_t: 0.0, auto_job: None, display: None, told: Default::default() }
     }
     /// A new game: forget what was announced.
     pub fn fresh(&mut self) {
@@ -126,7 +129,7 @@ struct Cell {
 }
 
 /// Hours and minutes of the game day, and which day it is. A day lasts six minutes.
-fn day_time(t: f32) -> (f32, i32) {
+pub(crate) fn day_time(t: f32) -> (f32, i32) {
     let d = (t + 40.0) / 360.0 + 0.5;
     (d.fract() * 24.0, d.floor() as i32 + 1)
 }
@@ -966,8 +969,11 @@ impl App {
             }
         }
         y += h + 5.0;
-        if self.ui.switch(Rect::new(x, y, w, h), Ic::Full, "Full screen (F11)", self.hud.fs) {
+        if self.ui.switch(Rect::new(x, y, w - 128.0, h), Ic::Full, "Full screen (F11)", self.hud.fs) {
             self.toggle_fs();
+        }
+        if self.ui.button(Rect::new(x + w - 122.0, y, 122.0, h), "Display (F4)", true, ACID) {
+            self.open_display();
         }
         y += h + 14.0;
         let hw = (w - 8.0) / 2.0;
@@ -982,10 +988,6 @@ impl App {
                 self.confirm = Some(("quit".into(), get_time()));
             }
         }
-    }
-    pub fn toggle_fs(&mut self) {
-        self.hud.fs = !self.hud.fs;
-        set_fullscreen(self.hud.fs);
     }
     pub fn to_menu(&mut self) {
         self.hud.quit = true;
@@ -1022,7 +1024,8 @@ impl App {
                 ("1..4, Space", "Pick in an event / continue"),
                 ("P, Esc", "Pause, cancel or close"),
                 ("M, N", "Music, voices"),
-                ("F2, F3, F11", "Photo mode, graphics, full screen"),
+                ("F2, F3", "Photo mode, graphics"),
+                ("F4, F11", "Display settings, full screen"),
                 ("F5", "Save the game"),
             ],
             &[
@@ -1046,17 +1049,22 @@ impl App {
                 ("G > Rivals", "Sit-downs, shakedowns, backstabs"),
                 ("G > Mix Lab", "Invent your own variants"),
                 ("G > Crew / Luxury", "Crew upgrades, big buys"),
+                ("Y", "Dance! (picked crew, or everyone)"),
+                (if WEB { "" } else { "F12" }, if WEB { "" } else { "Save a picture of the game" }),
                 ("F1 or ?", "This page"),
             ],
         ];
         let cw = (w - 56.0) / 2.0;
-        let rh = ((h - 76.0) / 23.0).min(28.0);
+        let rh = ((h - 76.0) / 24.0).min(28.0);
         for (ci, col) in cols.iter().enumerate() {
             for (i, (k, d)) in col.iter().enumerate() {
                 let cy = r.y + 66.0 + (i as f32 + 0.5) * rh;
                 let x = r.x + 20.0 + ci as f32 * (cw + 16.0);
                 if i % 2 == 0 {
                     fill(Rect::new(x, cy - rh / 2.0, cw, rh), 5.0, rgba(WHITE, 0.03), rgba(WHITE, 0.03));
+                }
+                if k.is_empty() {
+                    continue;
                 }
                 let kw = self.ui.cap(k, x + 6.0, cy);
                 self.ui.text(d, x + 156.0f32.max(kw + 18.0), cy + 5.0, 15, INK);
@@ -1183,12 +1191,12 @@ impl App {
             }
         }
         cy += 48.0 + gap;
-        let sw3 = (iw - 30.0) / 4.0;
+        let sw3 = (iw - 40.0) / 5.0;
         if self.ui.switch(Rect::new(ix, cy, sw3, 36.0), Ic::Help, "Tutorial", self.tut_on) {
             self.tut_on = !self.tut_on;
             self.play(Sfx::Click);
         }
-        if self.ui.switch(Rect::new(ix + sw3 + 10.0, cy, sw3, 36.0), Ic::Chat, "Character voices", self.voice.on) {
+        if self.ui.switch(Rect::new(ix + sw3 + 10.0, cy, sw3, 36.0), Ic::Chat, "Voices", self.voice.on) {
             self.voice.toggle();
             self.play(Sfx::Click);
         }
@@ -1199,6 +1207,10 @@ impl App {
         let k = crate::low::gfx();
         if self.ui.button(Rect::new(ix + (sw3 + 10.0) * 3.0, cy, sw3, 36.0), &format!("Graphics: {}", crate::low::LEVELS[k as usize].1), true, ACID) {
             self.set_graphics(crate::low::LEVELS[(k as usize + 1) % 3].0);
+            self.play(Sfx::Click);
+        }
+        if self.ui.button(Rect::new(ix + (sw3 + 10.0) * 4.0, cy, sw3, 36.0), "Display (F4)", true, ACID) {
+            self.open_display();
             self.play(Sfx::Click);
         }
         cy += 36.0 + gap;

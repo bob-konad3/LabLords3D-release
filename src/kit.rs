@@ -510,11 +510,13 @@ pub fn doll(m: &mut M, v: &Cx, t: &T, shirt: Color, pants: Color, skin: Color, h
         return;
     }
     let sw = step * 0.75;
+    // (the feet stay on the ground as the legs spread)
+    let t = &mv(t, 0.0, 0.0, -13.0 * (1.0 - sw.cos()));
     for (s, a) in [(1.0, sw), (-1.0, -sw)] {
         m.b(&pitch(&mv(t, 0.0, s * 3.1, 13.0), a), 0.0, 0.0, -13.0, 5.8, 5.8, 13.0, pants);
     }
     m.b(t, 0.0, 0.0, 13.0, 6.2, 12.4, 13.0, shirt);
-    for (s, a) in [(1.0, arm + step * 0.8), (-1.0, -step * 0.8)] {
+    for (s, a) in [(1.0, arm - step * 0.8), (-1.0, step * 0.8)] {
         m.b(&pitch(&mv(t, 0.0, s * 9.0, 25.0), a), 0.0, 0.0, -12.0, 5.2, 5.0, 13.0, darken(shirt, 0.08));
     }
     m.b(t, 0.0, 0.0, 27.0, 8.8, 8.8, 7.6, skin);

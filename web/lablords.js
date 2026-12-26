@@ -3,6 +3,8 @@
 (function () {
     const SLOTS = ["LabLords3D.save", "LabLords3D.auto.save"]; // the player's own, the autosave; with ".when" the time
     const LEVEL = "LabLords3D.graphics"; // 0 low, 1 medium, 2 high
+    const DISPLAY = "LabLords3D.display"; // resolution and the like, as text
+    let display = null;
     let slot = null; // the saved game's bytes, read once
     let voice = null, waiting = false;
     let inside = true, playing = false;
@@ -72,6 +74,12 @@
                 ll_full_screen: () => document.fullscreenElement !== null,
                 ll_graphics: level,
                 ll_keep_graphics: (n) => { try { localStorage.setItem(LEVEL, String(n)); } catch (e) { /* asked again next time */ } },
+                ll_display_len: () => {
+                    try { const s = localStorage.getItem(DISPLAY); display = s === null ? null : new TextEncoder().encode(s); } catch (e) { display = null; }
+                    return display ? display.length : -1;
+                },
+                ll_display_get: (p) => { new Uint8Array(wasm_memory.buffer, p, display.length).set(display); },
+                ll_keep_display: (p, n) => { try { localStorage.setItem(DISPLAY, UTF8ToString(p, n)); } catch (e) { /* normal again next time */ } },
                 ll_playing: (on) => { playing = !!on; },
             });
         },

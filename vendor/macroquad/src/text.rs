@@ -643,7 +643,7 @@ pub fn set_default_font(font: Font) {
 /// looks good in currently active camera
 pub fn camera_font_scale(world_font_size: f32) -> (u16, f32, f32) {
     let context = get_context();
-    let (scr_w, scr_h) = miniquad::window::screen_size();
+    let (scr_w, scr_h) = crate::window::screen_size();
     let cam_space = context
         .projection_matrix()
         .inverse()

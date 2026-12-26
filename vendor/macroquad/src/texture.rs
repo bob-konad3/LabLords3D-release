@@ -441,6 +441,14 @@ pub fn render_target_ex(width: u32, height: u32, params: RenderTargetParams) -> 
             use miniquad::gl::*;
             // (the buffer just made is still the bound one)
             unsafe { glRenderbufferStorageMultisample(GL_RENDERBUFFER, params.sample_count, GL_DEPTH_COMPONENT24, width as _, height as _) };
+        } else if let miniquad::RawId::OpenGl(id) = unsafe { get_quad_context().texture_raw_id(depth) } {
+            use miniquad::gl::*;
+            unsafe {
+                glBindTexture(GL_TEXTURE_2D, id);
+                // (in a browser the first try has failed altogether, and this makes the buffer)
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24 as _, width as _, height as _, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, std::ptr::null());
+                glBindTexture(GL_TEXTURE_2D, 0);
+            }
         }
         Some(depth)
     } else {
@@ -627,6 +635,10 @@ pub fn get_screen_data() -> Image {
     }
 
     let context = get_context();
+    // Lab Lords 3D: with a picture size of its own, the picture is not on the screen yet
+    if let Some(rt) = &context.picture.target {
+        return rt.texture.get_texture_data();
+    }
 
     let texture_id = get_quad_context().new_render_texture(miniquad::TextureParams {
         width: context.screen_width as _,

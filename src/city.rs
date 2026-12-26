@@ -3,7 +3,7 @@
 //! sinks to a low cutaway when it would hide crew, buildings or the spot you're aiming at.
 use crate::areas::{self, Road, AK};
 use crate::blocky::*;
-use crate::builds::person;
+use crate::builds::{person, person_up};
 use crate::defs::*;
 use crate::kit::*;
 use crate::landmarks::*;
@@ -14,6 +14,8 @@ use std::collections::HashMap;
 use std::f32::consts::{FRAC_PI_2, PI};
 
 pub struct City<'a> {
+    /// fights going on: people nearby panic
+    pub scare: Vec<(f32, f32)>,
     /// footprints that must stay clear
     pub solid: Vec<Rect>,
     /// spots that must stay visible
@@ -39,7 +41,7 @@ pub fn footprints() -> &'static [Rect] {
     ALL.get_or_init(|| {
         let mut m = M::world(vec3(0.0, 1000.0, 0.0), 0.0, vec![0.0; GN * GN]);
         let mut sink = HashMap::new();
-        let mut city = City { solid: vec![], hot: vec![], eye: vec3(0.0, 1000.0, 0.0), sink: &mut sink, dt: 0.0, t: 0.0, lod: 0, taken: &[], wet: 0.0, snow: 0.0, rec: Some(vec![]) };
+        let mut city = City { scare: vec![], solid: vec![], hot: vec![], eye: vec3(0.0, 1000.0, 0.0), sink: &mut sink, dt: 0.0, t: 0.0, lod: 0, taken: &[], wet: 0.0, snow: 0.0, rec: Some(vec![]) };
         let mut small = std::collections::HashSet::new();
         let n = (WW / ROAD) as i32;
         for by in 0..n {
@@ -1618,9 +1620,14 @@ impl City<'_> {
             m.alpha = s;
             m.disc(x, y, 6.0, 2.45, Color::new(0.0, 0.0, 0.0, 0.4), true);
             let t = scl(&yaw(&at(x, y, 2.0), a), 0.56);
-            let step = (self.t * if role == 2 { 12.0 } else { 7.0 } + i as f32).sin() * if role == 2 { 0.95 } else { 0.6 };
+            let step = Step::new(self.t * if role == 2 { 12.0 } else { 7.0 } + i as f32, if role == 2 { 0.95 } else { 0.6 });
+            // near a fight they hurry past with their hands up
+            let panic = self.scare.iter().any(|s| (s.0 - x).hypot(s.1 - y) < 260.0) && role != 4;
+            let step = if panic { Step::new(self.t * 15.0 + i as f32, 0.9) } else { step };
+            let hands = if panic { 2.7 + (self.t * 11.0 + i as f32).sin() * 0.25 } else { 0.0 };
+            let (walk, step) = (step, step.s);
             match role {
-                2 => doll(m, &v, &t, party(who), c(0x24262c), c(SKINS[i as usize % 4]), c(0x2a1c14), step, 0.6),
+                2 => doll(m, &v, &t, party(who), c(0x24262c), c(SKINS[i as usize % 4]), c(0x2a1c14), step, if panic { hands } else { 0.6 }),
                 4 => {
                     m.b(&t, 0.0, 0.0, 1.6, 24.0, 5.0, 1.6, party(who));
                     m.b(&t, 11.0, 0.0, 2.0, 1.6, 1.6, 25.0, c(0x3a4048));
@@ -1630,8 +1637,8 @@ impl City<'_> {
                     }
                     mini(m, &v, &mv(&t, 0.0, 0.0, 3.2), who, 0.1, 1.0);
                 }
-                _ if self.lod == 2 => person(m, &t, who, step),
-                _ => mini(m, &v, &t, who, step, 0.0),
+                _ if self.lod == 2 => person_up(m, &t, who, walk, hands),
+                _ => mini(m, &v, &t, who, step, hands),
             }
             match role {
                 1 => {

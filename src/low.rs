@@ -457,7 +457,7 @@ impl Low {
         m.scenery = true;
         crate::land::tile(m, r, STILL, lod);
         let mut sink = HashMap::new();
-        let mut city = City { solid: vec![], hot: vec![], eye, sink: &mut sink, dt: 1000.0, t: STILL, lod, taken: now.taken, wet: 0.0, snow: (now.snow * 3.0).round() / 3.0, rec: None };
+        let mut city = City { scare: vec![], solid: vec![], hot: vec![], eye, sink: &mut sink, dt: 1000.0, t: STILL, lod, taken: now.taken, wet: 0.0, snow: (now.snow * 3.0).round() / 3.0, rec: None };
         for by in by0..by0 + 2 {
             for bx in bx0..bx0 + 2 {
                 if !on(bx, by) {
@@ -494,7 +494,7 @@ impl Low {
         let ctx = ctx();
         match &cam.render_target {
             Some(rt) => ctx.begin_pass(Some(rt.render_pass.raw_miniquad_id()), PassAction::Nothing),
-            None => ctx.begin_default_pass(PassAction::Nothing),
+            None => macroquad::window::begin_screen_pass(ctx, PassAction::Nothing),
         }
         self.next = (self.next + 1) % self.pool.len();
         let mut used = 0;

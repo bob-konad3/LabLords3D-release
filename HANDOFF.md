@@ -45,6 +45,23 @@ Where this section and the older notes disagree, this section is right.
   profile, through Discord's local pipe, with no extra crate. `APP_ID` at the top of that file is the one setting: the Application ID
   from https://discord.com/developers/applications. While it is empty nothing starts. The test modes never use it. With an ID set, closing
   the window goes through the main loop (`prevent_quit`), so the presence is cleared first.
+- **Display settings** (26 December, `src/display.rs`): `Display` is what the player chose, kept in `LabLords3D.display` next to the exe (local storage in
+  the browser). With a resolution of its own, the *whole* frame is drawn into an off-screen picture of that size and then shown in the window
+  (`set_picture_size` in the engine's `window.rs`), so the monitor never changes mode. `screen_width`, the mouse, the touch points and
+  `get_screen_data` all speak in that picture's size. Draw to "the screen" with `begin_screen_pass`, never with miniquad's `begin_default_pass`, or it
+  misses the picture. The sharpness of the 3D scene (`scene_size`) and its smoothing (`samples`) are separate.
+  - `mod win` is the full screen for Windows: a borderless window on the monitor the game is on. "Compatible full screen" makes it one line taller than the
+    monitor, which keeps graphics drivers from switching to exclusive full screen. The process is now aware of display scaling per monitor.
+  - The reported artifacts in full screen were never seen here. These are the likely causes that were found and removed: the scaled-up
+    picture on displays with scaling, 16-bit depth without smoothing, the screen texture blended with what was under it, and a text atlas that was
+    deleted while the frame still used it.
+  - `LL_RES=1` (with `LL_TEST=1 LL_SHOT`) goes through a list of settings and compares pictures; `LL_DISPLAY="resolution=1280x720;smooth=0"` starts with settings.
+- **Movement** (26 December, `blocky.rs`): `figure` takes a `Pose` with a `Step` (where in the stride) and returns the hands and the upper body; `act` holds the
+  pastimes. `LL_MOVES=1` writes every movement as a sheet of steps. `game::FALLEN` (who just went down) is looks only and not saved.
+- **Extras** (26 December, `quirks.rs`): the cat, the fireworks and the visitor. `LL_QUIRKS=1` takes their pictures in the real world.
+- After changing keys or the main loop, start the game and use it by hand (`xdotool` will do): the tests above call the drawing directly and would not notice
+  that no key works.
+
 # Handoff notes (19 December 2026)
 
 Lab Lords v9 is the original 2D game. This folder is a copy of it with the drawing replaced by a 3D brick city. It is
@@ -110,6 +127,8 @@ window and need both `LL_TEST=20` and `LL_SHOT=<folder\prefix>` for the pictures
 | `LL_CARS=10` | Traffic alone: cars inside each other, people inside cars |
 | `LL_VIS=12` | Draws each view twice, a hair apart, and lists patches that flicker |
 | `LL_FILM=1` | 40 frames of a crew crossing town |
+| `LL_MOVES=1`, `LL_QUIRKS=1` | Sheets of every movement, and the cat, fireworks and visitor in the city |
+| `LL_RES=1` | Goes through the display settings and compares pictures |
 | `LL_BLOCKS=1`, `LL_MODELS=1` | Pictures of each new block and of every model |
 | `LL_PICK=1` | Simulated clicks on 3D buildings and crew |
 | `LL_PERF=1` | Frame time at several zooms |

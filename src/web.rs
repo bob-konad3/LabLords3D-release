@@ -15,6 +15,9 @@ unsafe extern "C" {
     fn ll_playing(on: bool);
     fn ll_graphics() -> i32;
     fn ll_keep_graphics(n: i32);
+    fn ll_display_len() -> i32;
+    fn ll_display_get(p: *mut u8);
+    fn ll_keep_display(p: *const u8, n: usize);
 }
 
 /// Keep a saved game in this browser (slot 0 is the player's own, 1 the autosave). False when the browser will not (private window, no room).
@@ -55,6 +58,16 @@ pub fn graphics() -> Option<u8> {
 }
 pub fn keep_graphics(n: u8) {
     unsafe { ll_keep_graphics(n as i32) }
+}
+/// The display settings kept in this browser.
+pub fn display() -> Option<String> {
+    let n = usize::try_from(unsafe { ll_display_len() }).ok()?;
+    let mut b = vec![0; n];
+    unsafe { ll_display_get(b.as_mut_ptr()) };
+    String::from_utf8(b).ok()
+}
+pub fn keep_display(s: &str) {
+    unsafe { ll_keep_display(s.as_ptr(), s.len()) }
 }
 /// Tell the page if a game is going on, so that it asks before it is closed.
 pub fn playing(on: bool) {
