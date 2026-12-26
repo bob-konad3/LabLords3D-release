@@ -37,13 +37,16 @@ pub struct Hud {
     /// music and effects volume
     pub vol: [f32; 2],
     pub quit: bool,
-    /// game time of the last save, and what the save slot holds (None: look again)
+    /// game time of the last save by hand, and what the save slots hold, newest first (None: look again)
     pub saved: Option<f32>,
-    pub slot: Option<Option<Result<save::Meta, &'static str>>>,
+    pub slots: Option<Vec<save::Kept>>,
+    /// game time of the last autosave, and the one being written
+    pub auto_t: f32,
+    pub auto_job: Option<save::Writing>,
 }
 impl Hud {
     pub fn new() -> Hud {
-        Hud { map: false, map_z: 1.0, map_at: (WW / 2.0, WH / 2.0), tex: None, tex_for: usize::MAX, job: None, holds: vec![], holds_t: -9.0, area: usize::MAX, area_t: 0.0, seen: vec![-999.0; areas::AREAS.len()], banner: None, fade: 1.0, demo: None, diff: 1, fs: false, vol: [1.0, 1.0], quit: false, saved: None, slot: None }
+        Hud { map: false, map_z: 1.0, map_at: (WW / 2.0, WH / 2.0), tex: None, tex_for: usize::MAX, job: None, holds: vec![], holds_t: -9.0, area: usize::MAX, area_t: 0.0, seen: vec![-999.0; areas::AREAS.len()], banner: None, fade: 1.0, demo: None, diff: 1, fs: false, vol: [1.0, 1.0], quit: false, saved: None, slots: None, auto_t: 0.0, auto_job: None }
     }
     /// A new game: forget what was announced.
     pub fn fresh(&mut self) {
@@ -58,7 +61,7 @@ impl Hud {
 }
 
 /// Map tints of the ten city districts, in `AREAS` order.
-const DISTRICT: [u32; areas::CITY_N] = [0x6f86a6, 0xa85ca6, 0xb8584a, 0x9a7c5c, 0x6f9a72, 0x7a7f86, 0x54839c, 0x86a068, 0xb3a877, 0x99664f];
+pub const DISTRICT: [u32; areas::CITY_N] = [0x6f86a6, 0xa85ca6, 0xb8584a, 0x9a7c5c, 0x6f9a72, 0x7a7f86, 0x54839c, 0x86a068, 0xb3a877, 0x99664f];
 
 /// Paint the land from above: ground colours with light from the north-west, water, streets and districts.
 fn paint_land(n: usize) -> Vec<u8> {
@@ -1201,21 +1204,35 @@ impl App {
         cy += 36.0 + gap;
         // go
         let by = (r.y + r.h - 50.0 - 34.0).max(cy);
-        let slot = self.hud.slot.get_or_insert_with(save::peek).clone();
+        let slots = self.hud.slots.get_or_insert_with(save::peek_all).clone();
+        let good: Vec<(save::Slot, save::Meta)> = slots.iter().filter_map(|(k, m)| Some((*k, m.clone().ok()?))).collect();
         let gw = iw - 316.0;
         let mut note = None;
-        let (go_on, start) = match &slot {
-            Some(Ok(m)) => {
+        let mut go_on = None;
+        let start = match good.first() {
+            Some((k, m)) => {
                 let who = LEADERS[m.leader.min(LEADERS.len() - 1)].kind;
-                note = Some((format!("Saved game: {}, {}, day {}, {}", who, BIOMES[m.biome.min(BIOMES.len() - 1)].name, day_time(m.t).1, ui7::fmt_k(m.cash)), INK));
-                let a = self.ui.primary(Rect::new(ix, by, gw * 0.6 - 6.0, 50.0), "CONTINUE", ACID);
-                (a, self.ui.button(Rect::new(ix + gw * 0.6 + 6.0, by, gw * 0.4 - 6.0, 50.0), "New game", true, ACID))
+                let what = if *k == save::Slot::Auto { "Autosave" } else { "Saved game" };
+                note = Some((format!("{what}: {}, {}, day {}, {}", who, BIOMES[m.biome.min(BIOMES.len() - 1)].name, day_time(m.t).1, ui7::fmt_k(m.cash)), INK));
+                // the newest is the one to go on with; the other gets a smaller button
+                let wide = if good.len() > 1 { 0.4 } else { 0.6 };
+                if self.ui.primary(Rect::new(ix, by, gw * wide - 6.0, 50.0), "CONTINUE", ACID) {
+                    go_on = Some(*k);
+                }
+                let mut bx = ix + gw * wide + 6.0;
+                if let Some((k, _)) = good.get(1) {
+                    if self.ui.button(Rect::new(bx, by, gw * 0.3 - 6.0, 50.0), if *k == save::Slot::Auto { "Autosave" } else { "My last save" }, true, ACID) {
+                        go_on = Some(*k);
+                    }
+                    bx += gw * 0.3;
+                }
+                self.ui.button(Rect::new(bx, by, ix + gw - bx, 50.0), "New game", true, ACID)
             }
             _ => {
-                if let Some(Err(e)) = &slot {
+                if let Some((_, Err(e))) = slots.first() {
                     note = Some((e.to_string(), BAD));
                 }
-                (false, self.ui.primary(Rect::new(ix, by, gw, 50.0), "START THE GAME", ACID))
+                self.ui.primary(Rect::new(ix, by, gw, 50.0), "START THE GAME", ACID)
             }
         };
         if self.ui.button(Rect::new(ix + iw - 304.0, by, if WEB { 304.0 } else { 147.0 }, 50.0), "Keyboard (F1)", true, rgba(ACID, 0.3)) || is_key_pressed(KeyCode::F1) {
@@ -1235,11 +1252,9 @@ impl App {
             return;
         }
         self.ui.draw_tip();
-        if go_on {
+        if let Some(k) = go_on {
             self.play(Sfx::Done);
-            if let Err(e) = self.load_game() {
-                self.hud.slot = Some(Some(Err(e)));
-            }
+            self.load_slot(k);
             return;
         }
         if start {
@@ -1300,14 +1315,16 @@ impl App {
         }
         y = r.y + h - 66.0;
         // a saved game to go back to
-        let slot = matches!(self.hud.slot.get_or_insert_with(save::peek), Some(Ok(_)));
-        let bw = if slot { (iw - 10.0) / 2.0 } else { iw };
+        let slots: Vec<save::Slot> = self.hud.slots.get_or_insert_with(save::peek_all).iter().filter(|s| s.1.is_ok()).map(|s| s.0).collect();
+        let n = slots.len() as f32;
+        let bw = (iw - 10.0 * n) / (n + 1.0);
         if self.ui.primary(Rect::new(x, y, bw, 46.0), "PLAY AGAIN", col) {
             self.to_menu();
         }
-        if slot && self.ui.button(Rect::new(x + bw + 10.0, y, bw, 46.0), "Load my last save", true, ACID) {
-            if let Err(e) = self.load_game() {
-                self.hud.slot = Some(Some(Err(e)));
+        for (i, k) in slots.into_iter().enumerate() {
+            if self.ui.button(Rect::new(x + (bw + 10.0) * (i + 1) as f32, y, bw, 46.0), if k == save::Slot::Auto { "Load autosave" } else { "Load my last save" }, true, ACID) {
+                self.load_slot(k);
+                return;
             }
         }
     }

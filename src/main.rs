@@ -10,6 +10,8 @@ mod audio;
 mod blocky;
 mod builds;
 mod city;
+#[cfg(feature = "clip")]
+mod clip;
 mod defs;
 mod empire;
 mod faces;
@@ -27,6 +29,8 @@ mod life;
 mod nav;
 mod portraits;
 mod post;
+#[cfg(windows)]
+mod presence;
 mod render;
 mod theme;
 mod town;
@@ -377,7 +381,9 @@ impl App {
         self.z = 1.0;
         self.photo = false;
         self.hud.fresh();
+        self.autosave_done(true);
         self.hud.saved = None;
+        self.hud.auto_t = 0.0;
         self.hud.demo = None;
         self.ui.snap("end", 0.0);
         self.help = false;
@@ -1585,6 +1591,9 @@ impl App {
                             self.state = State::End;
                         }
                     }
+                    if !self.paused && !deciding && !cine {
+                        self.autosave();
+                    }
                 }
                 self.draw_world();
                 if self.photo && self.state == State::Play && self.cine.is_none() && !self.g.as_ref().is_some_and(|g| g.decision.is_some()) {
@@ -2569,6 +2578,33 @@ async fn main() {
             all.extend((0..FRONTS.len() as u8).map(BT::Front));
             all.extend((0..LABS.len() as u8).map(BT::Lab)); all.extend((0..COMBOS.len() as u8).map(BT::Combo));
             let look = |bt: BT, lvl: u8, done: bool, prog: f32| builds::Look { bt, f: 0, lvl, done, prog, ang: 0.9, flash: 0.0, boosts: 7, time: 3.0 };
+            #[cfg(feature = "clip")]
+            {
+                let mut sum = std::collections::HashMap::new();
+                for bt in &all {
+                    for (lvl, done, prog) in [(1, false, 0.1), (1, false, 0.4), (1, false, 0.8), (1, true, 1.0), (2, true, 1.0), (3, true, 1.0), (5, true, 1.0), (8, true, 1.0), (10, true, 1.0), (15, true, 1.0), (20, true, 1.0)] {
+                        clip::start();
+                        let mut m = blocky::M::studio(vec3(0.0, 900.0, 700.0));
+                        builds::building(&mut m, &blocky::at(0.0, 0.0, 0.0), &look(*bt, lvl, done, prog));
+                        let was = sum.len();
+                        clip::finish(&mut sum, 0.03);
+                        if sum.len() > was {
+                            println!("{bt:?} L{lvl} done {done}: {} new", sum.len() - was);
+                        }
+                    }
+                }
+                for ut in [UT::Thug, UT::Biker, UT::Shooter, UT::Enforcer, UT::Sniper, UT::Firebug, UT::Medic, UT::Courier, UT::Spy, UT::Engineer, UT::Cop, UT::Swat] {
+                    clip::start();
+                    let mut m = blocky::M::studio(vec3(0.0, 900.0, 700.0));
+                    blocky::unit(&mut m, &blocky::at(0.0, 0.0, 0.0), ut, 2, &UnitLook { ang: 0.0, walk: 4.0, run: 1.0, flash: 0.0, swing: 0.0, rank: 0, hurt: 0.0 }, 3.0, 1);
+                    clip::finish(&mut sum, 0.03);
+                }
+                let mut l: Vec<_> = sum.into_iter().collect();
+                l.sort_by(|a, b| b.1.1.total_cmp(&a.1.1));
+                for ((a, b), (n, area, p)) in l {
+                    println!("MODEL {area:>8.0} {n:>5}x  {a} | {b}  h{:.1}", p.y);
+                }
+            }
             let mut page = 0;
             for set in all.chunks(40) {
                 clear_background(c(0x2a3038));
@@ -2942,8 +2978,26 @@ async fn main() {
         return;
     }
 
+    // Discord (presence.rs). With it on, closing the window comes through here, to take the game off the profile first.
+    #[cfg(windows)]
+    let mut discord = presence::start();
+    #[cfg(windows)]
+    if discord.is_some() {
+        prevent_quit();
+    }
     loop {
         app.frame();
+        #[cfg(windows)]
+        if let Some(d) = &mut discord {
+            d.tick(&app);
+            if is_quit_requested() {
+                break;
+            }
+        }
         next_frame().await;
+    }
+    #[cfg(windows)]
+    if let Some(d) = discord {
+        d.finish();
     }
 }

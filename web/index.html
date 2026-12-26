@@ -33,7 +33,7 @@
 (async function () {
     const say = document.getElementById("say"), bar = document.querySelector("#bar i");
     const fail = (why) => {
-        say.innerHTML = why + ' You can also <a href="https://github.com/elizoidski/LabLords3D/releases/latest">download the Windows version</a>.';
+        say.innerHTML = why + ' You can also <a href="https://github.com/bob-konad3/LabLords3D-release/releases/latest">download the Windows version</a>.';
         document.getElementById("wait").style.display = "flex";
     };
     if (!window.WebAssembly || !document.createElement("canvas").getContext("webgl2")) {

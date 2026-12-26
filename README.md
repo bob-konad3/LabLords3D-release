@@ -46,14 +46,16 @@ original v9 code. The one rule change is how crew walk (below).
 - Every gang's crew walks straight through buildings and walls. Other rules, prices and AI are unchanged.
 
 ## Play in the browser
-**https://elizoidski.github.io/LabLords3D/** is the same game with nothing to download. It needs a computer with a mouse and
-keyboard and a current Chrome, Edge or Firefox. F5 or the pause menu saves, as in the Windows version, but the slot is kept by that browser on
-that computer: clearing the site's data deletes it, and it is separate from the Windows version's save. Alt+1..0 saves a crew
-group, because browsers keep Ctrl+number for their tabs.
+**https://elizoidski.github.io/LabLords3D/** is the browser build of the original version, with nothing to download. It does not have this
+version's autosave and Discord presence. It needs a computer with a mouse and keyboard and a current Chrome, Edge or Firefox. F5 or the pause
+menu saves, but the slot is kept by that browser on that computer: clearing the site's data deletes it, and it is separate from the Windows
+version's saves. Alt+1..0 saves a crew group, because browsers keep Ctrl+number for their tabs.
 
 ## Play on Windows
-Double-click `LabLords3D.exe` (Windows 10/11, no install). F11 toggles fullscreen. Save with F5 or from the pause menu, then press Continue in the main menu. There is one slot: each save replaces the last, and the game never saves by itself. The slot is the file `LabLords3D.save` next to the game.
+Double-click `LabLords3D.exe` (Windows 10/11, no install). F11 toggles fullscreen. Save with F5 or from the pause menu, then press Continue in the main menu. Each save replaces the last. The game also saves by itself every three minutes of play, in a slot of its own, so it never replaces your save. Continue goes on with the newer of the two, and the other has its own button. The slots are the files `LabLords3D.save` and `LabLords3D.auto.save` next to the game.
 If Windows shows "Windows protected your PC", click More info, then Run anyway.
+
+With Discord open, the Windows version shows your city, act, leader and time played on your Discord profile (you can turn activity sharing off in Discord's settings). Without Discord nothing changes.
 
 ## Controls (press F1 in game for the full list)
 - Left click: select. Drag: box-select. Shift: add to selection. Right click: move / attack / rally.
@@ -246,6 +248,7 @@ queue, rivals, mix lab, goal), `src/ui8.rs` (v8 screens and cinematics), `src/v9
 Fonts: Bungee and Barlow Semi Condensed (SIL Open Font License).
 
 ## Credits
+- This is a fork of the original Lab Lords 3D: https://github.com/elizoidski/LabLords3D
 - Engine: macroquad by Fedor Logachev and contributors (MIT or Apache 2.0), patched copy in `vendor/macroquad`.
 - Fonts: see `assets/FONTS-LICENSE.txt`.
 - Voices: AI-generated with VoxCPM2 (Apache 2.0). They are not recordings of real people.

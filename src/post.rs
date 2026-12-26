@@ -133,7 +133,8 @@ impl Post {
         if !self.on {
             return None;
         }
-        let (w, h) = (screen_width().max(16.0) as u32, screen_height().max(16.0) as u32);
+        let d = screen_dpi_scale();
+        let (w, h) = ((screen_width() * d).round().max(16.0) as u32, (screen_height() * d).round().max(16.0) as u32);
         if self.size != (w, h) || self.scene.is_none() {
             let s = render_target_ex(w, h, RenderTargetParams { sample_count: 4, depth: true });
             s.texture.set_filter(FilterMode::Linear);
@@ -171,7 +172,7 @@ impl Post {
         let (sw, sh) = (screen_width(), screen_height());
         let (qw, qh) = (a.texture.width(), a.texture.height());
         // bright pass into a, blur a -> b -> a
-        self.m_bright.set_uniform("Texel", vec2(1.0 / sw, 1.0 / sh));
+        self.m_bright.set_uniform("Texel", vec2(1.0 / scene.texture.width(), 1.0 / scene.texture.height()));
         self.m_bright.set_uniform("Threshold", 0.62 - 0.12 * night);
         let fl = true;
         Self::pass(&a, &scene.texture, &self.m_bright, fl);

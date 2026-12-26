@@ -171,7 +171,7 @@ pub(crate) fn ac(m: &mut M, t: &T, x: f32, y: f32, h: f32, time: f32) {
     m.b(t, x, y, h, 13.0, 11.0, 7.0, c(0xa0a8b0));
     m.cyl(t, x, y, h + 7.0, 4.4, 0.6, c(0x24282d));
     let q = yaw(&mv(t, x, y, h + 7.6), time * 5.0);
-    m.b(&q, 0.0, 0.0, 0.0, 8.0, 1.6, 0.5, c(0xd0d6dc));
+    m.b(&q, 0.0, 0.0, 0.0, 8.0, 1.6, 0.9, c(0xd0d6dc));
 }
 
 pub(crate) fn billboard(m: &mut M, t: &T, seed: f32, time: f32) {
@@ -463,7 +463,7 @@ impl City<'_> {
                     2 => (o, 24.0, 3.6, 11.0),
                     _ => (-35.0, o, 11.0, 3.6),
                 };
-                m.ground(x + a, y + b, w, d, 0.3, zebra, false, 500.0);
+                m.ground(x + a, y + b, w, d, 0.42, zebra, false, 500.0);
             }
             if rail && i % 2 == 0 {
                 // raised barrier and warning lights
@@ -583,7 +583,7 @@ impl City<'_> {
                     let dark = c(0x1c1428);
                     for s in [-1.0, 1.0] {
                         m.b(&t, s * 27.0, 0.0, 0.0, 5.0, 5.0, 58.0, dark);
-                        m.e(&t, s * 27.0, 2.8, 3.0, 2.0, 0.8, 54.0, col);
+                        m.e(&t, s * 27.0, 3.0, 3.0, 2.0, 0.8, 54.0, col);
                     }
                     m.b(&t, 0.0, 0.0, 54.0, 59.0, 5.0, 17.0, dark);
                     if let Some(wl) = Wall::facing(m, &v, &t, 58.0, 2.8) {
@@ -1338,7 +1338,7 @@ impl City<'_> {
             m.b(&t, -22.0, 0.0, 0.0, 10.0, 74.5, 26.3, c(0x8a929a));
             m.b(&t, -16.6, 0.0, 26.3, 1.6, 74.0, 1.6, c(0xd8dee4));
             for j in 0..4 {
-                m.b(&t, -24.0 + j as f32 * 3.0, 37.2, 5.0 + (j % 2) as f32 * 4.0, 5.0, 0.8, 8.0, g[(i + j) % 4]);
+                m.b(&t, -24.0 + j as f32 * 3.0, 37.2 + (j % 2) as f32 * 0.3, 5.0 + (j % 2) as f32 * 4.0, 5.0, 0.8, 8.0, g[(i + j) % 4]);
             }
         }
         if self.free(cx, cy - 10.0, 30.0) {

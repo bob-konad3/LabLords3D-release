@@ -15,7 +15,8 @@ Where this section and the older notes disagree, this section is right.
   lines are recorded, so keep bosses on the board: `LL_VOICES=1` checks the recordings and `LL_FOLK=1` checks that bosses turn up.
   People you meet in the street have text only, no recordings.
 - `App::covered` says when a window hides dialogue boxes. Add any new full-screen window to it.
-- Saving (`save.rs`): one slot, `LabLords3D.save` next to the exe. The `save_struct!` / `save_enum!` lists at the end of each file must name every
+- Saving (`save.rs`): two slots next to the exe, `LabLords3D.save` (F5) and `LabLords3D.auto.save` (`App::autosave`, every `AUTO_EVERY` seconds of play,
+  written on a thread; skipped while the Compound is below 40% health). Neither writes over the other. The `save_struct!` / `save_enum!` lists at the end of each file must name every
   field (it does not compile otherwise). Raise `VERSION` in `save.rs` when a saved struct or enum changes. `LL_SAVETEST=1` checks that
   a loaded game plays on exactly like the saved one in all four worlds.
 - New tests: `LL_TOUR="map"` or `"bx,by,zoom,tilt,name;..."` (with `LL_TEST=1`, `LL_SHOT`, and `LL_TOD`, `LL_WX`, `LL_BIOME`), `LL_FOLK=1`,
@@ -26,19 +27,11 @@ Where this section and the older notes disagree, this section is right.
 - Tests for those: `LL_TAKEOVER=1` gets rid of every gang in every way (add `LL_SAVE=<file>` to start from a copy of a saved game), and
   `LL_IDLE=1` with `LL_SAVE=<file>` checks the menu and the load button.
 - `release.ps1` builds the exe for sharing, without folder names from the PC it was built on.
-- Publishing: the owner asked on 24 December that every finished update also goes to GitHub, https://github.com/elizoidski/LabLords3D
-  (public, called "Lab Lords 3D", with no "v3" in the name). Once an update is built and tested:
-  1. Build with `release.ps1`.
-  2. Copy the changed files from `src` and `assets`, and this file, into the `github-upload` folder (the git checkout, beside the v3
-     folder). Do not copy the whole folder: its README, `.gitignore`, font license and `vendor` differ on purpose.
-  3. Search the files to be pushed and the exe for saves, keys, private notes, personal email addresses, the Windows username and
-     folder paths. Stop if anything turns up.
-  4. Look at the live repository and latest release first, since the owner also edits them on the website. Commit with the GitHub
-     noreply address and push. Never force-push.
-  5. Make a new release with the next version number and the exe attached as `LabLords3D.exe`. Leave the older releases up.
+- Publishing: build with `release.ps1`, check the files and the exe for saves, keys and folder names, then make a release with the exe attached as
+  `LabLords3D.exe`.
 - Known: the police shakedown convoy cannot reach 19 far blocks on the map's edge, so no convoy comes there. A few walkers can stand in
   shallow water. Some trees stand in crop fields.
-- **Browser version** (24 December): https://elizoidski.github.io/LabLords3D/, the same source built for `wasm32-unknown-unknown`. `web/build.ps1`
+- **Browser version** (24 December): this source built for `wasm32-unknown-unknown`. The original version's is at https://elizoidski.github.io/LabLords3D/. `web/build.ps1`
   writes the whole site to `target\web`. `src/web.rs` and `web/lablords.js` are the two halves of what only the browser needs: the save (the
   browser's local storage, same format as the file), the voices (fetched one at a time from `voices/`, not built in), pointer and keys.
   `web/gl.js` and `web/audio.js` come from miniquad and quad-snd: replace them when those crates change version.
@@ -46,8 +39,12 @@ Where this section and the older notes disagree, this section is right.
   - In `voices.rs`, `CLIPS[i].3` is the recording on Windows, but only its size and path in the browser (see the macro in main.rs).
   - To try it, serve `target\web` from any local web server (opening index.html as a file does not work).
   - The site is the `gh-pages` branch, which holds only the built files. After every update, with `main` pushed, from the git checkout:
-    `web\build.ps1`, then `git worktree add target\pages gh-pages` (once), `robocopy target\web target\pages /MIR /XF .git`, scan it as in step 3
-    of Publishing, commit in `target\pages` and `git push origin gh-pages`. GitHub shows it a minute or two later.
+    `web\build.ps1`, then `git worktree add target\pages gh-pages` (once), `robocopy target\web target\pages /MIR /XF .git`, check it as in
+    Publishing, commit in `target\pages` and `git push origin gh-pages`. GitHub shows it a minute or two later.
+- **Discord** (25 December, `src/presence.rs`, Windows only): shows the city, the act, the leader and the time played on the player's Discord
+  profile, through Discord's local pipe, with no extra crate. `APP_ID` at the top of that file is the one setting: the Application ID
+  from https://discord.com/developers/applications. While it is empty nothing starts. The test modes never use it. With an ID set, closing
+  the window goes through the main loop (`prevent_quit`), so the presence is cleared first.
 # Handoff notes (19 December 2026)
 
 Lab Lords v9 is the original 2D game. This folder is a copy of it with the drawing replaced by a 3D brick city. It is
@@ -116,13 +113,15 @@ window and need both `LL_TEST=20` and `LL_SHOT=<folder\prefix>` for the pictures
 | `LL_BLOCKS=1`, `LL_MODELS=1` | Pictures of each new block and of every model |
 | `LL_PICK=1` | Simulated clicks on 3D buildings and crew |
 | `LL_PERF=1` | Frame time at several zooms |
+| `LL_CLIP=1` | Finds surfaces of different colours that lie in the same plane and flicker. Needs a build with `--features clip` (`src/clip.rs`) |
+| `LL_GAPS=1` | Low and Medium never make their tiles, to look at the bare ground that fills in for them |
 | `LL_SOUNDS=<folder>` | Writes the city sounds as WAV files |
 
 PowerShell example: `$env:LL_FUZZ='20'; .\target\release\lablords.exe | Out-Host; Remove-Item Env:LL_FUZZ`
 
 Last results: stuck 0.28% of two-second walks (1.86% with v9's steering), nobody inside a rival building, traffic
 overlap 0.06%, 20-minute fuzz runs in all four cities without a crash, slowest measured view about 10 ms a frame
-on an RTX 5070.
+on a fast desktop graphics card.
 
 ## Guesses nobody has confirmed
 - The default camera angle (`render::PITCH`).
@@ -146,18 +145,18 @@ on an RTX 5070.
 3. (Done in 3D v2: rubble and scorch marks, see src/game.rs SCARS and world3d.rs.)
 4. More block types, such as a harbour front, a stadium or a train station by the tracks.
 5. (Done, see "Graphics levels".) A quality setting for slower PCs, and cached geometry for blocks that do not move.
-6. Gameplay additions, agreed with the owner first.
+6. Gameplay additions.
 
 ## 3D v2 (this copy)
 - src/post.rs: the scene renders into a 4x MSAA target, then a bright pass and blur at quarter size, a colour grade
   (night uniform) and additive bloom. On for Medium and High (low.rs). LL_NOPOST=1 starts with it
   off, LL_BLOOMONLY=1 draws only the bloom (debug). The bright pass flips Y once; the blur passes must not.
-- Perf note: under the container's software GL the glow costs far more than on a real GPU; LL_PERF numbers with
+- Perf note: under software GL the glow costs far more than on a real GPU; LL_PERF numbers with
   the glow on include a GPU flush, so compare with LL_NOPOST=1 only as a rough guide.
-- **Asked for by the owner:** there is no fog of war. `compute_fog` marks everything seen, so the gray drawing in blocky.rs is unused.
+- **On purpose:** there is no fog of war. `compute_fog` marks everything seen, so the gray drawing in blocky.rs is unused.
   The Camera post did nothing else and left the build tab (old saves may still hold one); the Spy satellite keeps its effect on covert ops.
   Night, fog, sand and snow are kept light so the ground stays readable (`M::world`, `draw_weather`).
-- **Rule change, asked for by the owner:** all crew of all gangs phase through buildings, walls and scenery. It is one
+- **Rule change:** all crew of all gangs phase through buildings, walls and scenery. It is one
   switch, `nav::PHASE`; false brings back route finding. With it on, `LL_MOVE` is expected to find crew inside buildings.
 - SCARS (game.rs) is a visual list filled when a building dies; world3d.rs draws scorch, embers and rubble.
 - Minimap (main.rs draw_minimap) draws land blocks by owner. Self-test adds a `_rubble` shot.
@@ -171,7 +170,7 @@ on an RTX 5070.
 - **Voices:** `assets/voices/lines.txt` lists every spoken line. `src/voices.rs` plays them: dialogue boxes find their clip by the
   words on screen, and short lines (leaders, the captain) are asked for with `lead_say` / `cop_say` and shown as a subtitle. If
   you change a character's words, change them in `lines.txt` too, delete that clip and run `record.ps1` then `record.ps1 -Index`
-  (in `LABlords3D\voice-work\voxcpm2`), which writes `src/voice_clips.rs`. `LL_VOICES=1` checks that every line has a clip.
+  (the recording tools are not in this repository), which writes `src/voice_clips.rs`. `LL_VOICES=1` checks that every line has a clip.
   Haggling is recorded without the product, amount and price, which change every time. Alliance messages in the corner are not voiced.
 
 ## Graphics levels (Low, Medium, High)
@@ -186,6 +185,19 @@ on an RTX 5070.
   through it on Low and Medium; on High the tower is lowered.
 - Medium also has the glow (`post.rs`), smooth edges, all the rain and snow, and small bricks from further away. Smooth
   edges on the menus only change after a restart.
-- Far things are drawn with fewer bricks, never hidden: the owner wants the whole world in sight.
+- After a jump across the map the tiles take a few frames to make. Until then `land::stand_in` and the streets fill the
+  hole (`Low::gaps`), which used to be black.
+- Far things are drawn with fewer bricks, never hidden: the whole world stays in sight.
 - Tests: `LL_GFX=0`, `1` or `2` picks the level (without it a test runs on the saved level, or Low), `LL_TILES=1` times
   every tile. `LL_PERF` on a fast desktop, whole city in view: High 14 ms, Medium 1.6 ms, Low 1.6 ms.
+
+## Graphics fixes (December 2026)
+
+- **Flicker:** two faces of different colours in the same plane fight over every pixel. About 60 such places were moved a
+  little apart. Keep at least 0.15 between faces when adding models, and look for new ones with `LL_CLIP`.
+- **Depth:** Medium and High draw into their own picture, whose depth buffer had only 16 bits. The vendored macroquad now
+  asks for 24 (`render_target_ex` in `texture.rs`).
+- **Roads:** far ground is a coarse mesh that could cover a road on a slope. Squares with a road in them stay fine
+  (`rough` in `land.rs`). Bends have a full corner, and railings leave the way open where another road joins.
+- **Menu size:** `screen_dpi_scale` in the vendored `window.rs` picks the size of the menus from the window: smaller below
+  1280 x 720, larger above 1920 x 1080. All layout code works in these units. `post.rs` uses real pixels.

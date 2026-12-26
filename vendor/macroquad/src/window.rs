@@ -57,17 +57,25 @@ pub unsafe fn get_internal_gl<'a>() -> InternalGlContext<'a> {
 
 pub fn screen_width() -> f32 {
     let context = get_context();
-    context.screen_width / miniquad::window::dpi_scale()
+    context.screen_width / crate::window::screen_dpi_scale()
 }
 
 pub fn screen_height() -> f32 {
     let context = get_context();
 
-    context.screen_height / miniquad::window::dpi_scale()
+    context.screen_height / crate::window::screen_dpi_scale()
 }
 
+/// How many real pixels one unit is.
+///
+/// Lab Lords 3D: in a window smaller than 1280 x 720 everything is laid out as if it were that big and then drawn
+/// smaller, so the panels never run into each other. On a
+/// screen bigger than 1920 x 1080 it all grows instead, so the text stays readable. Steps of 1/20 keep the number of font sizes down.
 pub fn screen_dpi_scale() -> f32 {
-    miniquad::window::dpi_scale()
+    let (w, h) = miniquad::window::screen_size();
+    let small = (w / 1280.0).min(h / 720.0).clamp(0.6, 1.0);
+    let fit = small.max((w / 1920.0).min(h / 1080.0).min(2.5));
+    miniquad::window::dpi_scale() * (fit * 20.0).floor() / 20.0
 }
 
 /// Request the window size to be the given value. This takes DPI into account.

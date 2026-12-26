@@ -844,12 +844,8 @@ impl QuadGl {
     }
 
     pub fn get_viewport(&self) -> (i32, i32, i32, i32) {
-        self.state.viewport.unwrap_or((
-            0,
-            0,
-            crate::window::screen_width() as _,
-            crate::window::screen_height() as _,
-        ))
+        let (w, h) = miniquad::window::screen_size();
+        self.state.viewport.unwrap_or((0, 0, w as _, h as _))
     }
 
     pub fn push_model_matrix(&mut self, matrix: glam::Mat4) {

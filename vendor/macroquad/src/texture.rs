@@ -428,15 +428,21 @@ pub fn render_target_ex(width: u32, height: u32, params: RenderTargetParams) -> 
         ..Default::default()
     });
     let depth_texture = if params.depth {
-        Some(
-            get_quad_context().new_render_texture(miniquad::TextureParams {
-                width,
-                height,
-                format: miniquad::TextureFormat::Depth,
-                sample_count: params.sample_count,
-                ..Default::default()
-            }),
-        )
+        let depth = get_quad_context().new_render_texture(miniquad::TextureParams {
+            width,
+            height,
+            format: miniquad::TextureFormat::Depth,
+            sample_count: params.sample_count,
+            ..Default::default()
+        });
+        // Lab Lords 3D: miniquad only offers 16 bits of depth here, too coarse for a whole city (surfaces flicker
+        // through each other from afar). Give the same buffer 24 bits, which every GL 3 and WebGL 2 system has.
+        if params.sample_count > 1 {
+            use miniquad::gl::*;
+            // (the buffer just made is still the bound one)
+            unsafe { glRenderbufferStorageMultisample(GL_RENDERBUFFER, params.sample_count, GL_DEPTH_COMPONENT24, width as _, height as _) };
+        }
+        Some(depth)
     } else {
         None
     };

@@ -191,12 +191,16 @@ impl M {
     pub fn paint(&self, p: Vec3, col: Color, n: Vec3) -> [u8; 4] {
         self.color(col, &self.lit(p), Self::shade(n), self.fog_at(p.x, p.z), false)
     }
+    #[cfg_attr(feature = "clip", track_caller)]
     fn put(&mut self, p: [Vec3; 4], uv: [Vec2; 4], col: [u8; 4]) {
+        #[cfg(feature = "clip")]
+        crate::clip::note(p, col);
         let out = if col[3] < 255 { &mut self.a } else { &mut self.v };
         for i in 0..4 {
             out.push(Vertex { position: p[i], uv: uv[i], color: col, normal: Vec4::ZERO });
         }
     }
+    #[cfg_attr(feature = "clip", track_caller)]
     fn face(&mut self, p: [Vec3; 4], n: Vec3, col: Color, l: &[f32; 3], fog: f32, mat: Mat) {
         let mid = (p[0] + p[2]) * 0.5;
         if !toward(self.eye, n, mid) {
@@ -212,6 +216,7 @@ impl M {
         self.put(p, uv, c);
     }
     /// A box centred on (x, y) standing on height h.
+    #[cfg_attr(feature = "clip", track_caller)]
     pub fn part(&mut self, t: &T, x: f32, y: f32, h: f32, sx: f32, sy: f32, sh: f32, col: Color, mat: Mat) {
         let c = t.transform_point3(vec3(x, h + sh / 2.0, y));
         let fog = self.fog_at(c.x, c.z);
@@ -231,18 +236,22 @@ impl M {
         }
     }
     /// Smooth plastic box.
+    #[cfg_attr(feature = "clip", track_caller)]
     pub fn b(&mut self, t: &T, x: f32, y: f32, h: f32, sx: f32, sy: f32, sh: f32, col: Color) {
         self.part(t, x, y, h, sx, sy, sh, col, Mat::Plain);
     }
     /// Box with studs on top.
+    #[cfg_attr(feature = "clip", track_caller)]
     pub fn s(&mut self, t: &T, x: f32, y: f32, h: f32, sx: f32, sy: f32, sh: f32, col: Color) {
         self.part(t, x, y, h, sx, sy, sh, col, Mat::Studs);
     }
     /// Glowing box (neon, lamps, lit windows).
+    #[cfg_attr(feature = "clip", track_caller)]
     pub fn e(&mut self, t: &T, x: f32, y: f32, h: f32, sx: f32, sy: f32, sh: f32, col: Color) {
         self.part(t, x, y, h, sx, sy, sh, col, Mat::Glow);
     }
     /// Upright cylinder (or cone, with a smaller top radius).
+    #[cfg_attr(feature = "clip", track_caller)]
     pub fn cone(&mut self, t: &T, x: f32, y: f32, h: f32, r0: f32, r1: f32, sh: f32, col: Color, mat: Mat) {
         let c = t.transform_point3(vec3(x, h + sh / 2.0, y));
         let fog = self.fog_at(c.x, c.z);
@@ -267,10 +276,12 @@ impl M {
             }
         }
     }
+    #[cfg_attr(feature = "clip", track_caller)]
     pub fn cyl(&mut self, t: &T, x: f32, y: f32, h: f32, r: f32, sh: f32, col: Color) {
         self.cone(t, x, y, h, r, r, sh, col, Mat::Plain);
     }
     /// Low-poly ball centred at height h.
+    #[cfg_attr(feature = "clip", track_caller)]
     pub fn ball(&mut self, t: &T, x: f32, y: f32, h: f32, r: f32, col: Color, mat: Mat) {
         let c = t.transform_point3(vec3(x, h, y));
         let fog = self.fog_at(c.x, c.z);
@@ -295,6 +306,7 @@ impl M {
         }
     }
     /// Gable roof with the ridge running along x.
+    #[cfg_attr(feature = "clip", track_caller)]
     pub fn gable(&mut self, t: &T, x: f32, y: f32, h: f32, sx: f32, sy: f32, sh: f32, col: Color, end: Color) {
         let p = |dx: f32, dy: f32, hh: f32| t.transform_point3(vec3(x + dx * sx / 2.0, h + hh, y + dy * sy / 2.0));
         let c = p(0.0, 0.0, sh / 2.0);
@@ -311,6 +323,7 @@ impl M {
         self.face([a, p(-1.0, 1.0, 0.0), p(-1.0, -1.0, 0.0), p(-1.0, -1.0, 0.0)], nn(-Vec3::X), end, &l, fog, Mat::Plain);
     }
     /// A bar between two points in the local frame.
+    #[cfg_attr(feature = "clip", track_caller)]
     pub fn bar(&mut self, t: &T, a: (f32, f32, f32), b: (f32, f32, f32), w: f32, col: Color, mat: Mat) {
         let (p, q) = (vec3(a.0, a.2, a.1), vec3(b.0, b.2, b.1));
         let d = q - p;
@@ -326,6 +339,7 @@ impl M {
     // ----- flat things on the ground -----
 
     /// Ground slab from (x, y), lit per corner so light pools look smooth.
+    #[cfg_attr(feature = "clip", track_caller)]
     pub fn ground(&mut self, x: f32, y: f32, w: f32, d: f32, h: f32, col: Color, studs: bool, step: f32) {
         let (nx, ny) = ((w / step).ceil().max(1.0) as usize, (d / step).ceil().max(1.0) as usize);
         let (dx, dy) = (w / nx as f32, d / ny as f32);
@@ -346,6 +360,8 @@ impl M {
         for j in 0..ny {
             for i in 0..nx {
                 let (x0, y0) = (x + i as f32 * dx, y + j as f32 * dy);
+                #[cfg(feature = "clip")]
+                crate::clip::note([(0.0, 0.0), (dx, 0.0), (dx, dy), (0.0, dy)].map(|o| vec3(x0 + o.0, h, y0 + o.1)), grid[j][i]);
                 let out = if col.a < 1.0 { &mut self.a } else { &mut self.v };
                 for (u, v) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
                     let p = vec3(x0 + u as f32 * dx, h, y0 + v as f32 * dy);
@@ -560,7 +576,7 @@ pub fn tree(m: &mut M, x: f32, y: f32, r: f32, seed: f32) {
             m.b(&t, 0.0, 0.0, 0.0, r * 0.45, r * 0.45, r * 1.5, c(0x6b4a30));
             m.s(&t, 0.0, 0.0, r * 1.2, r * 1.9, r * 1.9, r * 1.1, c(0x2c6e38));
             m.s(&t, r * 0.12, -r * 0.1, r * 2.3, r * 1.35, r * 1.35, r * 0.8, c(0x358243));
-            m.s(&t, -r * 0.45, r * 0.5, r * 1.6, r * 0.9, r * 0.9, r * 0.9, c(0x3d914c));
+            m.s(&t, -r * 0.45, r * 0.55, r * 1.6, r * 0.9, r * 0.9, r * 0.9, c(0x3d914c));
         }
     }
 }
@@ -604,10 +620,11 @@ pub fn car_s(m: &mut M, x: f32, y: f32, h: f32, a: f32, col: Color, lights: bool
     }
 }
 
+#[cfg_attr(feature = "clip", track_caller)]
 pub fn crate_box(m: &mut M, t: &T, x: f32, y: f32, h: f32, s: f32, col: Color) {
     m.b(t, x, y, h, s, s, s, col);
     let e = darken(col, 0.25);
-    m.b(t, x, y, h + s * 0.82, s * 1.06, s * 1.06, s * 0.18, e);
+    m.b(t, x, y, h + s * 0.82, s * 1.06, s * 1.06, s * 0.21, e);
     m.b(t, x, y, h, s * 1.06, s * 1.06, s * 0.16, e);
 }
 
@@ -642,7 +659,7 @@ pub fn figure(m: &mut M, t: &T, b: &Body, p: &Pose) -> (T, T) {
     for (s, a) in [(1.0, sw), (-1.0, -sw)] {
         let hip = pitch(&mv(t, 0.0, s * 3.1, 13.0), a);
         m.b(&hip, 0.0, 0.0, -13.0, 5.8, 5.8, 13.0, b.pants);
-        m.b(&hip, 0.6, 0.0, -13.0, 7.0, 5.9, 2.4, b.shoe);
+        m.b(&hip, 0.5, 0.0, -13.0, 7.2, 6.2, 2.4, b.shoe);
     }
     m.b(t, 0.0, 0.0, 13.0, 6.2, 12.4, 13.0, b.shirt);
     let mut hands = [*t, *t];

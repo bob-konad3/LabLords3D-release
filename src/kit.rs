@@ -65,13 +65,17 @@ fn sky_lit(m: &M, col: Color, n: Vec3, fog: f32, glow: bool) -> [u8; 4] {
     };
     [out(r, 0.022), out(g, 0.03), out(b, 0.045), ((col.a * m.alpha).clamp(0.0, 1.0) * 255.0) as u8]
 }
+#[cfg_attr(feature = "clip", track_caller)]
 fn quad(m: &mut M, p: [Vec3; 4], col: [u8; 4]) {
+    #[cfg(feature = "clip")]
+    crate::clip::note(p, col);
     let out = if col[3] < 255 { &mut m.a } else { &mut m.v };
     for p in p {
         out.push(Vertex { position: p, uv: vec2(0.02, 0.02), color: col, normal: Vec4::ZERO });
     }
 }
 /// A flat four-cornered patch of ground or water at height `h`.
+#[cfg_attr(feature = "clip", track_caller)]
 pub fn patch(m: &mut M, p: [(f32, f32); 4], h: f32, col: Color, glow: bool) {
     let fog = m.fog_at(p[0].0, p[0].1);
     let k = sky_lit(m, col, Vec3::Y, fog, glow);

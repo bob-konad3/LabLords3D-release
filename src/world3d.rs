@@ -410,6 +410,7 @@ impl App {
         m.flash(flash);
         m.scenery = true;
         let mut tiles = vec![];
+        let mut gaps = vec![];
         if low {
             // a building being placed clears its spot once the mouse rests
             if self.scene.rest.0 != ghost {
@@ -425,6 +426,11 @@ impl App {
                 l.measure(&v, &crate::low::Now { taken: &g.folk.taken, decor: &self.decor, night: m.night, snow: g.wx.snow });
             }
             tiles = l.update(&v, &crate::low::Now { taken: &g.folk.taken, decor: &self.decor, night: m.night, snow: g.wx.snow });
+            gaps = l.gaps.clone();
+            for &(i, j) in &gaps {
+                let n = crate::low::TILE;
+                crate::land::stand_in(&mut m, Rect::new(i as f32 * n, j as f32 * n, n, n), t);
+            }
         } else {
             // give the tiles' memory back
             self.scene.low = None;
@@ -437,6 +443,16 @@ impl App {
             city.solid = solid.iter().copied().filter(|r| r.overlaps(&wide)).collect();
             city.hot = hot.iter().copied().filter(|p| wide.contains(vec2(p.0, p.1))).collect();
             if low {
+                if gaps.contains(&(bx.div_euclid(2), by.div_euclid(2))) {
+                    city.streets(&mut m, bx, by);
+                    crate::land::roads(&mut m, bx, by, 0);
+                    if crate::areas::is_city(bx, by) && !crate::areas::river_block(bx, by) {
+                        let lot = crate::kit::mix(c(0x8a8f94), c(crate::hud::DISTRICT[crate::areas::area_of(bx, by)]), 0.2);
+                        // under it all, for the streets that a big block closes
+                        m.ground(bx as f32 * ROAD, by as f32 * ROAD, ROAD, ROAD, -1.5, lot, false, 200.0);
+                        m.ground(bx as f32 * ROAD + 22.0, by as f32 * ROAD + 22.0, 356.0, 356.0, 2.0, lot, false, 178.0);
+                    }
+                }
                 if lod > 0 && crate::areas::is_city(bx, by) {
                     city.peds(&mut m, bx, by);
                 }

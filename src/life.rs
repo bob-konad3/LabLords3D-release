@@ -690,7 +690,7 @@ pub fn vehicle(m: &mut M, t: &T, k: Ride, col: Color, time: f32, lod: u8) {
             }
         }
         Ride::Sport => {
-            wheels(m, t, &[-10.0, 10.0], 7.2, 6.2);
+            wheels(m, t, &[-10.0, 10.0], 7.2, 5.9);
             m.b(t, 0.0, 0.0, 2.0, 34.0, 15.0, 4.2, col);
             m.b(t, 9.0, 0.0, 6.2, 14.0, 13.6, 1.2, lighten(col, 0.06));
             m.b(t, -3.0, 0.0, 6.2, 13.0, 12.0, 4.2, glass);
@@ -813,7 +813,7 @@ pub fn vehicle(m: &mut M, t: &T, k: Ride, col: Color, time: f32, lod: u8) {
             for s in [-1.0, 1.0] {
                 m.b(t, -9.6, s * 6.8, 8.2, 15.4, 1.4, 3.6, col);
             }
-            m.b(t, -16.9, 0.0, 8.2, 1.4, 15.0, 3.6, dark);
+            m.b(t, -16.9, 0.0, 8.2, 1.4, 14.7, 3.6, dark);
             // hay, crates or nothing
             match (col.g * 50.0) as i32 % 3 {
                 0 => {
@@ -853,7 +853,7 @@ pub fn vehicle(m: &mut M, t: &T, k: Ride, col: Color, time: f32, lod: u8) {
             m.b(t, -3.0, 0.0, 3.0, 8.0, 3.8, 4.2, col);
             m.b(t, 1.4, 0.0, 2.6, 5.0, 3.6, 1.2, col);
             m.b(t, 5.0, 0.0, 3.0, 1.6, 3.6, 8.0, col);
-            m.b(t, 4.6, 0.0, 11.0, 1.0, 7.0, 1.0, c(0x2a2e34));
+            m.b(t, 4.6, 0.0, 11.0, 1.0, 7.0, 1.3, c(0x2a2e34));
             m.e(t, 6.0, 0.0, 8.4, 0.8, 2.0, 2.0, c(0xfff3c0));
             // the rider, and a box of food behind
             m.b(t, -1.6, 0.0, 7.0, 3.6, 5.2, 6.8, darken(col, 0.4));
