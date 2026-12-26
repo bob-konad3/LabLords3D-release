@@ -259,6 +259,8 @@ struct App {
     emp_scroll: usize,
     /// buildings marked in delete mode
     marks: std::collections::HashSet<u32>,
+    /// time not yet played on Ultra Low
+    owed: f32,
     /// control groups (Ctrl+number saves, Shift+number recalls)
     groups: Vec<Vec<u32>>,
     /// F1 keyboard help overlay
@@ -718,21 +720,21 @@ impl App {
         if is_key_down(KeyCode::PageDown) { render::set_tilt(render::tilt() - dt * 0.6); }
         if is_key_pressed(KeyCode::End) { render::set_tilt(render::PITCH); }
         // on a slow PC, say once that there is a lighter setting
-        if !low::low() && !self.post.auto_off && std::env::var("LL_TEST").is_err() {
+        if !low::ultra() && !self.post.auto_off && std::env::var("LL_TEST").is_err() {
             self.post.slow = if get_frame_time() > 1.0 / 30.0 { self.post.slow + get_frame_time().min(0.25) } else { (self.post.slow - get_frame_time()).max(0.0) };
             if self.post.slow > 6.0 {
                 self.post.auto_off = true;
                 let g = self.g.as_mut().unwrap();
-                g.toast("Running slow? Press F3 to change to Low graphics.", false);
+                g.toast(if low::low() { "Running slow? Press F3 until it says Ultra Low graphics." } else { "Running slow? Press F3 to change to Low graphics." }, false);
             }
         }
         if is_key_pressed(KeyCode::F5) {
             self.save_game();
         }
         if is_key_pressed(KeyCode::F3) {
-            self.set_graphics(low::LEVELS[(low::gfx() as usize + 1) % 3].0);
+            self.set_graphics(low::next());
             let g = self.g.as_mut().unwrap();
-            g.toast(match low::gfx() { low::Gfx::Low => "Low graphics (F3 to change), made for slow computers", low::Gfx::Medium => "Medium graphics (F3 to change)", low::Gfx::High => "High graphics (F3 to change), for fast computers" }, false);
+            g.toast(match low::gfx() { low::Gfx::Ultra => "Ultra Low graphics (F3 to change), for the slowest computers", low::Gfx::Low => "Low graphics (F3 to change), made for slow computers", low::Gfx::Medium => "Medium graphics (F3 to change)", low::Gfx::High => "High graphics (F3 to change), for fast computers" }, false);
         }
         if is_key_pressed(KeyCode::F2) {
             self.photo = !self.photo;
@@ -1214,7 +1216,7 @@ impl App {
                         row(ui, &mut y, "Retreat to clinic (V)", true, "retreat", None, &mut act);
                     }
                     Kind::B(bt) if !e.done => {
-                        let l = format!("Cancel build +{} (Del)", fmt_cash(bt.d().cost as f32));
+                        let l = format!("Cancel build +{} (Del)", fmt_cash((bt.d().cost as f32 * tier_price(bt)).round()));
                         row(ui, &mut y, &l, true, "sell", None, &mut act);
                     }
                     Kind::B(bt) if e.done => {
@@ -1246,7 +1248,7 @@ impl App {
                             let rl = if e.hp < e.mhp { format!("Repair {} (R)", fmt_cash(rc)) } else { "Repair (R)".to_string() };
                             let rok = e.hp < e.mhp && g.cash[0] >= rc;
                             if bt != BT::Hq && !lux {
-                                let sl = format!("Sell +{} (Del)", fmt_cash((bt.d().cost as f32 * 0.5 * e.lvl as f32).round()));
+                                let sl = format!("Sell +{} (Del)", fmt_cash(Game::sell_value(e).unwrap_or(0.0)));
                                 pair(ui, &mut y, (rl.as_str(), rok, "repair"), Some((sl.as_str(), true, "sell")), &mut act);
                             } else {
                                 pair(ui, &mut y, (rl.as_str(), rok, "repair"), None, &mut act);
@@ -1705,7 +1707,12 @@ impl App {
                         self.cy += (cv.stop.1 - cv.dir.1 * 60.0 + 150.0 / self.z - self.cy) * k;
                     }
                     if !self.paused && g.over == 0 && !deciding && slow > 0.0 {
-                        g.step(dt * slow);
+                        // (the lightest level works out the rules 20 times a second, whatever the screen does)
+                        self.owed += dt * slow;
+                        if !low::ultra() || self.owed >= 0.05 {
+                            g.step(self.owed.min(0.1));
+                            self.owed = 0.0;
+                        }
                     }
                     if g.over != 0 {
                         self.end_t += dt;
@@ -1982,6 +1989,7 @@ async fn main() {
         hit_man: 1,
         emp_scroll: 0,
         marks: Default::default(),
+        owed: 0.0,
         groups: vec![vec![]; 10],
         help: false,
         build_lock: true,
@@ -3036,6 +3044,48 @@ async fn main() {
             }
         }
         eprintln!("self-test ok");
+        return;
+    }
+
+    // LL_BENCH: with a saved game (LL_SAVE), what the game's rules, the city and the readouts each cost on every level
+    if std::env::var("LL_BENCH").is_ok() {
+        (app.music_on, app.title) = (false, false);
+        for (k, name) in low::LEVELS {
+            if let Err(e) = app.load_game() {
+                eprintln!("bench: {e}");
+                return;
+            }
+            app.set_graphics(k);
+            if let (true, Some(g)) = (k as usize == 0, app.g.as_ref()) {
+                eprintln!("t {:.0} rep {} hq {} might {:.2} you {:.0} them {:?}", g.t, g.rep, g.hq_lvl(0), g.might(1), g.fpow(0), (1..NG).map(|f| g.fpow(f) as i32).collect::<Vec<_>>());
+            }
+            for (place, (x, y), z) in [("home", HOMES[0], 1.0), ("home far", HOMES[0], 0.4), ("home near", HOMES[0], 2.0), ("downtown", (6400.0, 6000.0), 0.7)] {
+                (app.cx, app.cy, app.z) = (x, y, z);
+                let (mut a, mut b, mut c, mut worst) = (0.0, 0.0, 0.0, 0.0f64);
+                for i in 0..90 {
+                    let t0 = get_time();
+                    app.t += 1.0 / 60.0;
+                    app.g.as_mut().unwrap().step(1.0 / 60.0);
+                    let t1 = get_time();
+                    clear_background(BLACK);
+                    app.draw_world();
+                    let t2 = get_time();
+                    app.draw_hud();
+                    if i >= 30 {
+                        a += t1 - t0;
+                        b += t2 - t1;
+                        worst = worst.max(t2 - t0);
+                        c += get_time() - t2;
+                    }
+                    if i == 89 && std::env::var("LL_SHOT").is_ok() {
+                        get_screen_data().export_png(&format!("{}_{}_{}.png", std::env::var("LL_SHOT").unwrap(), name, place).replace(' ', "_"));
+                    }
+                    next_frame().await;
+                }
+                let k = 1000.0 / 60.0;
+                eprintln!("bench {name:10} {place:10} rules {:.2} city {:.2} readouts {:.2}, slowest {:.1} ms, {} faces", a * k, b * k, c * k, worst * 1000.0, app.scene_parts);
+            }
+        }
         return;
     }
 

@@ -21,15 +21,36 @@ pub enum Gfx {
     Low = 0,
     Medium = 1,
     High = 2,
+    /// for the very cheapest computers (its number came last, so that choices kept earlier still mean the same)
+    Ultra = 3,
 }
-pub const LEVELS: [(Gfx, &str); 3] = [(Gfx::Low, "Low"), (Gfx::Medium, "Medium"), (Gfx::High, "High")];
+/// From lightest to heaviest.
+pub const LEVELS: [(Gfx, &str); 4] = [(Gfx::Ultra, "Ultra Low"), (Gfx::Low, "Low"), (Gfx::Medium, "Medium"), (Gfx::High, "High")];
 static LEVEL: AtomicU8 = AtomicU8::new(0);
 
 pub fn gfx() -> Gfx {
-    LEVELS[LEVEL.load(Relaxed).min(2) as usize].0
+    match LEVEL.load(Relaxed) {
+        1 => Gfx::Medium,
+        2 => Gfx::High,
+        3 => Gfx::Ultra,
+        _ => Gfx::Low,
+    }
 }
+pub fn name() -> &'static str {
+    LEVELS.iter().find(|l| l.0 == gfx()).unwrap().1
+}
+/// The next level up, and from the top back to the lightest.
+pub fn next() -> Gfx {
+    let i = LEVELS.iter().position(|l| l.0 == gfx()).unwrap();
+    LEVELS[(i + 1) % LEVELS.len()].0
+}
+/// Low or lighter: buildings, flags and signs stand still. What shoots still moves.
 pub fn low() -> bool {
-    gfx() == Gfx::Low
+    matches!(gfx(), Gfx::Low | Gfx::Ultra)
+}
+/// The lightest level: a smaller picture, fewer bricks, no traffic, passers-by, animals or weather.
+pub fn ultra() -> bool {
+    gfx() == Gfx::Ultra
 }
 /// Is the scenery kept in tiles?
 pub fn tiled() -> bool {
@@ -40,16 +61,16 @@ pub fn tiled() -> bool {
 fn file() -> std::path::PathBuf {
     std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default().join("LabLords3D.graphics")
 }
-/// Use the level chosen last time; Low the first time. LL_GFX=0..2 is for tests.
+/// Use the level chosen last time; Low the first time. LL_GFX=0..3 is for tests.
 pub fn start() {
     #[cfg(target_arch = "wasm32")]
     let n = crate::web::graphics();
     #[cfg(not(target_arch = "wasm32"))]
     let n = std::env::var("LL_GFX").ok().or_else(|| std::fs::read_to_string(file()).ok()).and_then(|s| {
         let s = s.trim().to_lowercase();
-        LEVELS.iter().position(|l| l.1.to_lowercase() == s).map(|i| i as u8).or_else(|| s.parse().ok())
+        LEVELS.iter().find(|l| l.1.to_lowercase() == s).map(|l| l.0 as u8).or_else(|| s.parse().ok())
     });
-    LEVEL.store(n.filter(|n| *n < 3).unwrap_or(0), Relaxed);
+    LEVEL.store(n.filter(|n| *n < 4).unwrap_or(0), Relaxed);
 }
 pub fn choose(g: Gfx) {
     LEVEL.store(g as u8, Relaxed);
@@ -57,7 +78,7 @@ pub fn choose(g: Gfx) {
     crate::web::keep_graphics(g as u8);
     #[cfg(not(target_arch = "wasm32"))]
     if std::env::var("LL_TEST").is_err() {
-        let _ = std::fs::write(file(), LEVELS[g as usize].1);
+        let _ = std::fs::write(file(), name());
     }
 }
 
@@ -66,7 +87,7 @@ const TILE: f32 = ROAD * 2.0;
 /// Most quads in one draw (the corners are numbered with 16 bits).
 const QUADS: usize = 16_000;
 /// The frozen moment that moving scenery is drawn at.
-const STILL: f32 = 40.0;
+pub const STILL: f32 = 40.0;
 
 /// One corner in a tile.
 #[repr(C)]
@@ -93,6 +114,20 @@ struct Tile {
     /// buffer and number of quads: the solid ones, then the see-through ones
     solid: Vec<(BufferId, i32)>,
     clear: Vec<(BufferId, i32)>,
+    /// the buildings that stand on it
+    has: Vec<u32>,
+}
+/// A building that stands still, made part of its tile on Low.
+pub struct House {
+    pub id: u32,
+    pub x: f32,
+    pub y: f32,
+    pub what: What,
+}
+pub enum What {
+    Built(crate::builds::Look),
+    /// a storefront nobody bought yet
+    Lot(u8),
 }
 
 /// What stands on the map and matters to the scenery around it.
@@ -103,6 +138,9 @@ pub struct Plan {
     pub lamps: Vec<(f32, f32, f32, Color, f32)>,
     /// place and fingerprint of each of these
     pub marks: Vec<(f32, f32, u64)>,
+    pub houses: Vec<House>,
+    /// place and fingerprint of what only changes the tile it is on
+    pub own: Vec<(f32, f32, u64)>,
 }
 
 /// A tile: column, row and how close it is seen from (0 far, 1 near, 2 very near).
@@ -121,7 +159,7 @@ pub struct Low {
     sigs: HashMap<(i32, i32), u64>,
     pub plan: Plan,
     pub plan_t: f64,
-    look: (usize, bool),
+    look: (usize, u8),
     frame: u64,
     baked: [Pipeline; 2],
     live: Pipeline,
@@ -217,7 +255,7 @@ pub fn near(z: f32) -> u8 {
 }
 /// The closest zoom each of those is drawn at, and the furthest there is.
 fn steps() -> [f32; 4] {
-    if low() { [0.35, 1.25, 2.1, 3.0] } else { [0.35, 0.72, 1.5, 3.0] }
+    if ultra() { [0.35, 1.7, 2.9, 3.0] } else if low() { [0.35, 1.25, 2.1, 3.0] } else { [0.35, 0.72, 1.5, 3.0] }
 }
 
 impl Low {
@@ -250,7 +288,7 @@ impl Low {
             sigs: HashMap::new(),
             plan: Plan::default(),
             plan_t: -1.0,
-            look: (9, true),
+            look: (9, 9),
             frame: 0,
             baked,
             live,
@@ -286,6 +324,10 @@ impl Low {
                 }
             }
         }
+        for &(x, y, h) in &plan.own {
+            let s = self.sigs.entry(((x / TILE).floor() as i32, (y / TILE).floor() as i32)).or_default();
+            *s = s.wrapping_add(h);
+        }
         for (i, t) in taken.iter().enumerate().filter(|t| *t.1 != 0) {
             let (bx, by) = ((i % areas::LN) as i32, (i / areas::LN) as i32);
             let s = self.sigs.entry((bx / 2, by / 2)).or_default();
@@ -297,9 +339,9 @@ impl Low {
     /// Bring the tiles in view up to date, a few at a time. Returns the ones to draw.
     pub fn update(&mut self, v: &View, now: &Now) -> Vec<Key> {
         self.frame += 1;
-        if self.look != (biome(), low()) {
+        if self.look != (biome(), gfx() as u8) {
             self.clear();
-            self.look = (biome(), low());
+            self.look = (biome(), gfx() as u8);
         }
         let hour = if now.night < 0.1 { 0u8 } else if now.night < 0.5 { 1 } else { 2 };
         let snow = (now.snow * 3.0).round() as u64;
@@ -330,7 +372,7 @@ impl Low {
                 // another version of the same tile will do for a moment
                 let other = have.is_some() || (0..3).any(|n| self.tiles.contains_key(&(i, j, n)));
                 let spent = get_time() - t0;
-                if first || if other { spent < 0.004 && self.built < 3 } else { spent < 0.04 } {
+                if first || if other { spent < 0.004 && self.built < if ultra() { (self.frame % 2) as usize } else { 3 } } else { spent < 0.04 } {
                     self.make(k, want, hour, now, v);
                 }
             }
@@ -341,7 +383,7 @@ impl Low {
             }
         }
         // when nothing was needed, get ready what zooming all the way out from here would show, nearest first
-        if self.built == 0 && self.frame % 3 == 0 {
+        if self.built == 0 && self.frame % if ultra() { 6 } else { 3 } == 0 {
             let all = View { z: 0.35, ..*v };
             let far = all.world_rect();
             let span = lo(all.half_width(far.y)) + 1;
@@ -357,7 +399,7 @@ impl Low {
             }
         }
         // about 45 MB is enough for any view: what was seen longest ago goes first
-        while self.held > 400_000 {
+        while self.held > if ultra() { 220_000 } else { 400_000 } {
             let Some(old) = self.tiles.iter().filter(|(_, t)| t.used < self.frame).min_by_key(|(_, t)| t.used).map(|(k, _)| *k) else { break };
             let t = self.tiles.remove(&old).unwrap();
             self.held -= t.quads();
@@ -405,7 +447,7 @@ impl Low {
                 })
                 .collect()
         };
-        let t = Tile { sig, used: self.frame, solid: put(&day[0], &self.v), clear: put(&day[1], &self.a) };
+        let t = Tile { sig, used: self.frame, solid: put(&day[0], &self.v), clear: put(&day[1], &self.a), has: self.plan.houses.iter().filter(|h| r.contains(vec2(h.x, h.y))).map(|h| h.id).collect() };
         let [mut a, mut b] = day;
         a.clear();
         b.clear();
@@ -443,6 +485,9 @@ impl Low {
             }
         }
         m.scenery = true;
+        if ultra() {
+            m.rough = if lod == 0 { 7.0 } else { 3.0 };
+        }
         crate::land::tile(m, r, STILL, lod);
         let mut sink = HashMap::new();
         let mut city = City { solid: vec![], hot: vec![], eye, sink: &mut sink, dt: 1000.0, t: STILL, lod, taken: now.taken, wet: 0.0, snow: (now.snow * 3.0).round() / 3.0, rec: None };
@@ -471,6 +516,13 @@ impl Low {
             }
         }
         crate::weather::snow_cover(m, r, city.snow);
+        m.scenery = false;
+        for h in self.plan.houses.iter().filter(|h| r.contains(vec2(h.x, h.y))) {
+            match &h.what {
+                What::Built(k) => crate::world3d::house(m, h.x, h.y, k),
+                What::Lot(k) => crate::world3d::lot(m, h.x, h.y, *k, STILL),
+            }
+        }
     }
 
     /// Draw one frame: the tiles, then what moves. `crew` and `plan` mark the parts of the live lists (solid and
@@ -552,6 +604,10 @@ impl Low {
             eprintln!("tiles seen {}: {:.2} ms each, slowest {:?}, {} quads in all", ["from afar", "close up"][near as usize], ms / all.len() as f64, &all[..4], n);
         }
         self.clear();
+    }
+    /// The buildings that are part of these tiles, so they are not drawn again.
+    pub fn holds(&self, k: &[Key]) -> std::collections::HashSet<u32> {
+        k.iter().filter_map(|k| self.tiles.get(k)).flat_map(|t| t.has.iter().copied()).collect()
     }
     pub fn quads(&self, k: &[Key]) -> usize {
         k.iter().filter_map(|k| self.tiles.get(k)).map(Tile::quads).sum()

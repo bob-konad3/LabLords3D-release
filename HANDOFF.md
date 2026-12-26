@@ -175,10 +175,16 @@ on an RTX 5070.
   (in `LABlords3D\voice-work\voxcpm2`), which writes `src/voice_clips.rs`. `LL_VOICES=1` checks that every line has a clip.
   Haggling is recorded without the product, amount and price, which change every time. Alliance messages in the corner are not voiced.
 
-## Graphics levels (Low, Medium, High)
+## Graphics levels (Ultra Low, Low, Medium, High)
 
 - `src/low.rs`. New players start on Low. F3, the main menu and the pause menu change it. The choice is kept beside the
-  game in `LabLords3D.graphics` (in the browser: localStorage key `LabLords3D.graphics`, 0 to 2), not in the saved game.
+  game in `LabLords3D.graphics` (in the browser: localStorage key `LabLords3D.graphics`, 0 low, 1 medium, 2 high, 3 ultra low), not in the saved game.
+- On Low and Ultra Low (`low::low()` is true for both) buildings, flags and coins stand still: they get the time `STILL`
+  and labs make no smoke. Finished buildings that never shoot, and lots nobody bought, are part of the tiles
+  (`Plan::houses`, `Tile::has`), so they cost nothing per frame. Turrets, building sites, crew, shots and explosions are
+  always live: the owner wants the shooting to stay.
+- Ultra Low (`low::ultra()`) also draws the city at 0.6 of the size (`Post::small`), leaves out small bricks (`M::rough`),
+  traffic, animals, trains, the sky and weather, and works out the rules 20 times a second (`App::owed`).
 - High draws everything live, as before. Low and Medium keep the land and the city in tiles of 2 x 2 blocks on the
   graphics card (`Low::update`, `make`, `scenery`), each corner in a day and a night colour that the shader blends. A tile
   is made anew when its fingerprint changes: a building or turf near it, ruins, the hour, snow, the tilt. Something new
@@ -188,8 +194,18 @@ on an RTX 5070.
 - Medium also has the glow (`post.rs`), smooth edges, all the rain and snow, and small bricks from further away. Smooth
   edges on the menus only change after a restart.
 - Far things are drawn with fewer bricks, never hidden: the owner wants the whole world in sight.
-- Tests: `LL_GFX=0`, `1` or `2` picks the level (without it a test runs on the saved level, or Low), `LL_TILES=1` times
+- Tests: `LL_GFX=0` to `3` picks the level (without it a test runs on the saved level, or Low), `LL_TILES=1` times
   every tile. `LL_PERF` on a fast desktop, whole city in view: High 14 ms, Medium 1.6 ms, Low 1.6 ms.
+  `LL_BENCH=1` with `LL_SAVE=<copy of a save>` times the rules, the city and the readouts on every level.
+
+## How hard the game gets
+
+- Tiers: `defs::hq_up_mine` (your Compound prices), `hq_rep` (reputation needed) and `tier_price` (labs by tier). Rivals use
+  the old `hq_up`. `Game::climb` raises late prices with time.
+- Rivals: `Game::might` in `v7.rs` is how much tougher and harder hitting their crew are (up to 5), `raids_at_once` how many
+  gangs come together. `DiffDef::grow` and `climb` set both per difficulty.
+- `LL_GRIND` plays whole games and prints a "war:" line with both sides' strength; `LL_DIFF=0` to `2` picks the difficulty.
+  On Normal the simulated player gets Tier 4 after 17 to 25 minutes and Tier 5 after about 40.
 
 ## Deleting many buildings at once
 

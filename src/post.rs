@@ -92,6 +92,8 @@ pub struct Post {
     pub auto_off: bool,
     size: (u32, u32),
     scene: Option<RenderTarget>,
+    /// the smaller picture of the lightest level
+    small: Option<RenderTarget>,
     a: Option<RenderTarget>,
     b: Option<RenderTarget>,
     m_bright: Material,
@@ -118,6 +120,7 @@ impl Post {
             auto_off: false,
             size: (0, 0),
             scene: None,
+            small: None,
             a: None,
             b: None,
             m_bright: mat(BRIGHT, vec![UniformDesc::new("Texel", UniformType::Float2), UniformDesc::new("Threshold", UniformType::Float1)], false),
@@ -150,6 +153,21 @@ impl Post {
         self.scene.clone()
     }
 
+    /// On Ultra Low the city is drawn into a smaller picture, which is then stretched over the screen. The readouts
+    /// stay sharp.
+    pub fn small(&mut self) -> Option<RenderTarget> {
+        if !crate::low::ultra() {
+            self.small = None;
+            return None;
+        }
+        let (w, h) = ((screen_width() * 0.6).max(16.0) as u32, (screen_height() * 0.6).max(16.0) as u32);
+        if self.small.as_ref().is_none_or(|s| s.texture.width() as u32 != w || s.texture.height() as u32 != h) {
+            let s = render_target_ex(w, h, RenderTargetParams { sample_count: 1, depth: true });
+            s.texture.set_filter(FilterMode::Linear);
+            self.small = Some(s);
+        }
+        self.small.clone()
+    }
     fn pass(rt: &RenderTarget, src: &Texture2D, m: &Material, flip: bool) {
         let (w, h) = (rt.texture.width(), rt.texture.height());
         let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, w, h));

@@ -513,6 +513,9 @@ impl Ink {
 /// Falling and flying weather and the light in the air, over the finished picture and under the interface.
 /// Every drop and flake has its own place in the world, so it slides past with the ground when the camera moves.
 pub fn draw_weather(v: &View, t: f32, wx: &Weather, dark: f32) {
+    if crate::low::ultra() {
+        return;
+    }
     let mut ink = Ink::default();
     let night = (dark / 0.6).clamp(0.0, 1.0);
     let day = 1.0 - night;

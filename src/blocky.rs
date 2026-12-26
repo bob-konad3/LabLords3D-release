@@ -81,12 +81,14 @@ pub struct M {
     pub scenery: bool,
     /// Set while drawing marks on the ground: they follow the hills.
     pub drape: bool,
+    /// Leave out bricks smaller than this and make round things rougher (0: draw everything).
+    pub rough: f32,
 }
 
 impl M {
     /// For models shown inside the interface: even light, no fog.
     pub fn studio(eye: Vec3) -> M {
-        M { v: vec![], a: vec![], eye, env: [1.12; 3], fog: None, lights: vec![], night: 0.5, lamp: 0.5, alpha: 1.0, tint: (0.0, WHITE), scenery: false, drape: false }
+        M { v: vec![], a: vec![], eye, env: [1.12; 3], fog: None, lights: vec![], night: 0.5, lamp: 0.5, alpha: 1.0, tint: (0.0, WHITE), scenery: false, drape: false, rough: 0.0 }
     }
     pub fn world(eye: Vec3, dark: f32, fog: Vec<f32>) -> M {
         let n = (dark / 0.6).clamp(0.0, 1.0);
@@ -104,6 +106,7 @@ impl M {
             tint: (0.0, WHITE),
             scenery: false,
             drape: false,
+            rough: 0.0,
         }
     }
     /// One tile of scenery for the Low graphics (low.rs), by day or by night. `night` is what lamps and windows go by.
@@ -119,7 +122,7 @@ impl M {
     pub fn live(eye: Vec3, dark: f32, v: Vec<Vertex>, a: Vec<Vertex>) -> M {
         let n = (dark / 0.6).clamp(0.0, 1.0);
         let mix = |a: f32, b: f32| a + (b - a) * n;
-        M { v, a, eye, env: [mix(1.02, 0.80), mix(1.04, 0.84), mix(1.08, 1.0)], fog: Some(vec![]), lights: vec![vec![]; LG * LG], night: n, lamp: n, alpha: 1.0, tint: (0.0, WHITE), scenery: false, drape: false }
+        M { v, a, eye, env: [mix(1.02, 0.80), mix(1.04, 0.84), mix(1.08, 1.0)], fog: Some(vec![]), lights: vec![vec![]; LG * LG], night: n, lamp: n, alpha: 1.0, tint: (0.0, WHITE), scenery: false, drape: false, rough: 0.0 }
     }
     /// How strongly the lamps shine, 0 by day.
     pub fn lamp(&self) -> f32 {
@@ -213,6 +216,9 @@ impl M {
     }
     /// A box centred on (x, y) standing on height h.
     pub fn part(&mut self, t: &T, x: f32, y: f32, h: f32, sx: f32, sy: f32, sh: f32, col: Color, mat: Mat) {
+        if self.rough > 0.0 && sx.max(sy).max(sh) < self.rough {
+            return;
+        }
         let c = t.transform_point3(vec3(x, h + sh / 2.0, y));
         let fog = self.fog_at(c.x, c.z);
         if self.hidden(fog) {
@@ -250,7 +256,7 @@ impl M {
             return;
         }
         let l = self.lit(c);
-        let n = 10;
+        let n = if self.rough > 0.0 { 6 } else { 10 };
         let pt = |i: usize, r: f32, hh: f32| {
             let a = i as f32 / n as f32 * std::f32::consts::TAU;
             t.transform_point3(vec3(x + a.cos() * r, hh, y + a.sin() * r))
@@ -278,7 +284,7 @@ impl M {
             return;
         }
         let l = self.lit(c);
-        let (la, lo) = (5, 8);
+        let (la, lo) = if self.rough > 0.0 { (3, 5) } else { (5, 8) };
         let dir = |i: usize, j: usize| {
             let p = i as f32 / la as f32 * std::f32::consts::PI;
             let a = j as f32 / lo as f32 * std::f32::consts::TAU;

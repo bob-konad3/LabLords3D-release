@@ -78,7 +78,7 @@ pub fn run(minutes: f32) {
     macroquad::rand::srand(std::env::var("LL_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
     let expand = std::env::var("LL_LAND").is_ok();
     let (mut land_t, mut talk_t) = (0.0, 0.0);
-    let mut g = Game::new(Diff::Normal);
+    let mut g = Game::new(match std::env::var("LL_DIFF").as_deref() { Ok("0") => Diff::Easy, Ok("2") => Diff::Hard, _ => Diff::Normal });
     let dt = 1.0 / 30.0;
     let mut spent_land = 0.0;
     let mut next_log = 60.0;
@@ -236,6 +236,7 @@ pub fn run(minutes: f32) {
             let raw: f32 = g.ents.iter().filter(|e| e.f == 0 && e.is_b()).map(|e| g.inc_of(e, h)).sum();
             eprintln!("    labs done {} raw inc {:.0} v7mult {:.2} inc_mult {:.2} heat {:.0} mods {:?}", done, raw, g.v7_inc_mult(), g.inc_mult[0], g.heat, g.mods.iter().map(|m| (m.why.clone(), m.mult)).collect::<Vec<_>>());
             let labs: Vec<u8> = g.ents.iter().filter(|e| e.f == 0 && e.bt().map(|b| b.is_lab()).unwrap_or(false)).map(|e| e.lvl).collect();
+            eprintln!("    war: might {:.2} you {:.0} them {:?} crew {:?} your buildings {} raids now {} calm {:.0} core hp {:.0}", g.might(1), g.fpow(0), (1..NG).map(|f| g.fpow(f) as i32).collect::<Vec<_>>(), (1..NG).map(|f| g.pop_of(f)).collect::<Vec<_>>(), g.ents.iter().filter(|e| e.f == 0 && e.is_b()).count(), g.raids_on_me(), g.calm_left(), g.ents.iter().find(|e| e.f == 0 && e.is(BT::Hq)).map(|e| e.hp).unwrap_or(0.0));
             eprintln!(
                 "min {:>3.0}: earned ${:>11.0} cash ${:>10.0} dirty ${:>9.0} inc ${:>7.0}/s  hq {} rep {} labs {} (max lvl {}) land {} (${:.0}) clients {} busts {} deals {} events {} lux {} ai_hq {:?}",
                 g.t / 60.0,

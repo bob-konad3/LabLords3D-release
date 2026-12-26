@@ -4,7 +4,7 @@ use crate::blocky::*;
 use crate::builds::{building, cruiser, front, height, jet, ship, swat_van, Look};
 use crate::areas::lift;
 use crate::city::{train_car, City};
-use crate::low::Gfx;
+use crate::low::{Gfx, House, What, STILL};
 use macroquad::models::Vertex;
 use std::collections::HashMap;
 
@@ -72,10 +72,30 @@ fn glow_of(e: &Ent, bt: BT) -> Option<(f32, f32, f32, Color, f32)> {
         _ => (e.x, e.y + d.s * 0.4, d.s * 1.4, c(0xffd890), 0.7),
     })
 }
+/// One finished building with its shadow and level marks.
+pub fn house(m: &mut M, x: f32, y: f32, k: &Look) {
+    let (s, q) = (k.bt.d().s, at(x, y, G + lift(x, y)));
+    if !matches!(k.bt, BT::Spikes | BT::Airstrip) {
+        m.shadow(x - s * 0.42, y - s * 0.42, s * 0.84, s * 0.84, height(k.bt) * if k.done { 0.85 } else { k.prog.clamp(0.1, 0.85) });
+    }
+    building(m, &q, k);
+    if k.done {
+        level_marks(m, &q, k.lvl, s, k.f);
+    }
+}
+/// A storefront nobody bought yet.
+pub fn lot(m: &mut M, x: f32, y: f32, k: u8, t: f32) {
+    m.shadow(x - 42.0, y - 36.0, 84.0, 72.0, 34.0);
+    front(m, &at(x, y, G), k, None, t);
+}
+/// Lots are numbered from here, well above any building.
+const LOT: u32 = 4_000_000_000;
+
 /// What clears the ground, lights it or must not be hidden, for the still tiles of the Low graphics.
 fn low_plan(g: &Game, ghost: Option<(BT, (f32, f32))>) -> crate::low::Plan {
     use crate::low::print;
     let mut p = crate::low::Plan::default();
+    let still = crate::low::low();
     for e in g.ents.iter() {
         let Some(bt) = e.bt() else { continue };
         let s = bt.d().s + if bt == BT::Hq { 24.0 } else { 8.0 };
@@ -87,8 +107,17 @@ fn low_plan(g: &Game, ghost: Option<(BT, (f32, f32))>) -> crate::low::Plan {
             p.lamps.extend(glow_of(e, bt));
         }
         p.marks.push((e.x, e.y, print(&[1, e.x.to_bits() as u64, e.y.to_bits() as u64, bt.d() as *const _ as usize as u64, e.f as u64, e.done as u64, (e.shut > 0.0) as u64])));
+        // on Low, whatever never turns or shoots becomes part of its tile
+        if still && e.done && e.hp > 0.0 && bt.d().atk.is_none() {
+            p.houses.push(House { id: e.id, x: e.x, y: e.y, what: What::Built(Look { bt, f: e.f, lvl: e.lvl, done: true, prog: 1.0, ang: e.ang, flash: 0.0, boosts: e.boosts, time: STILL }) });
+            p.own.push((e.x, e.y, print(&[5, e.id as u64, e.lvl as u64, e.boosts as u64])));
+        }
     }
     for (i, l) in g.lots.iter().enumerate() {
+        if still && g.lot_owner(i).is_none() {
+            p.houses.push(House { id: LOT + i as u32, x: l.1, y: l.2, what: What::Lot(l.0) });
+            p.own.push((l.1, l.2, print(&[6, i as u64])));
+        }
         p.solid.push(Rect::new(l.1 - 54.0, l.2 - 54.0, 108.0, 116.0));
         p.lamps.push((l.1, l.2 + 50.0, 100.0, c(0xffd890), 0.8));
         p.marks.push((l.1, l.2, print(&[2, i as u64, l.1.to_bits() as u64, l.2.to_bits() as u64])));
@@ -184,6 +213,9 @@ impl App {
         self.scene.last = now;
         let (mx, my) = mouse_position();
         let (mwx, mwy) = v.s2w(mx, my);
+        // on Low nothing moves by itself except what fights and who walks
+        let (calm, ultra) = (crate::low::low(), crate::low::ultra());
+        let ts = if calm { STILL } else { t };
         let g = self.g.as_mut().unwrap();
         g.view = v.world_rect();
         let wr = g.view;
@@ -192,6 +224,7 @@ impl App {
         let low = crate::low::tiled();
         let lod: u8 = match crate::low::gfx() {
             Gfx::Low | Gfx::Medium => crate::low::near(z).min(1),
+            Gfx::Ultra => 0,
             Gfx::High => if z < 0.72 { 0 } else if z < 1.5 { 1 } else { 2 },
         };
 
@@ -225,6 +258,9 @@ impl App {
         } else {
             M::world(eye, dark, self.scene.fog.clone())
         };
+        if ultra {
+            m.rough = 2.6;
+        }
         let inside = |x: f32, y: f32, r: f32| x > wr.x - r && x < wr.x + wr.w + r && y > wr.y - r && y < wr.y + wr.h + r * 2.0;
 
         // who and what is in view
@@ -296,7 +332,7 @@ impl App {
         for &i in &list {
             let e = &g.ents[i];
             let Kind::B(bt) = e.kind else { continue };
-            if !e.done {
+            if !e.done || ultra {
                 continue;
             }
             if let Some((x, y, r, col, k)) = glow_of(e, bt) {
@@ -311,11 +347,11 @@ impl App {
                 m.light(e.x + 30.0, e.y + 60.0, 90.0, if on { c(0x2a6aff) } else { c(0xff2a2a) }, 1.4);
             }
         }
-        for &i in &lots {
+        for &i in lots.iter().filter(|_| !ultra) {
             m.light(g.lots[i].1, g.lots[i].2 + 50.0, 100.0, c(0xffd890), 0.8);
         }
         for tf in &g.turf {
-            if inside(tf.x, tf.y, 140.0) {
+            if !ultra && inside(tf.x, tf.y, 140.0) {
                 m.light(tf.x, tf.y, 130.0, if tf.o >= 0 { lighten(FAC[tf.o as usize].c, 0.2) } else { c(0xcfd6c8) }, 0.7);
             }
         }
@@ -332,7 +368,7 @@ impl App {
         }
         // headlights on moving traffic
         let train = (t * 160.0) % (WW + 1600.0) - 800.0;
-        {
+        if !ultra {
             let mut feet: Vec<(f32, f32)> = g.ents.iter().filter(|e| !e.is_b()).map(|e| (e.x, e.y)).collect();
             let mut walls: Vec<Rect> = g.ents.iter().filter(|e| e.is_b() && !e.is(BT::Spikes)).map(|e| Rect::new(e.x - e.rad(), e.y - e.rad(), e.rad() * 2.0, e.rad() * 2.0)).collect();
             walls.extend(g.lots.iter().map(|l| Rect::new(l.1 - 50.0, l.2 - 50.0, 100.0, 108.0)));
@@ -344,8 +380,10 @@ impl App {
                 walls.extend((0..cv.cars).filter(|&i| cv.car(i).2 > 0.0).map(|i| cv.rect(i, 4.0)));
             }
             self.scene.horn = crate::life::drive(&mut self.scene.cars, dt, t, &feet, &walls, (train - 530.0, train + 40.0));
-            self.scene.poses.tidy(t);
+        } else {
+            self.scene.horn = None;
         }
+        self.scene.poses.tidy(t);
         if lod > 0 && m.night > 0.2 {
             for a in self.scene.cars.iter().filter(|a| a.show > 0.5 && inside(a.x, a.y, 90.0)) {
                 let (x, y, a) = (a.x, a.y, a.ang());
@@ -417,7 +455,7 @@ impl App {
             }
             let still = ghost.filter(|_| now - self.scene.rest.1 > 0.18);
             let l = self.scene.low.get_or_insert_with(crate::low::Low::new);
-            if now - l.plan_t > 0.2 || l.plan_t < 0.0 {
+            if now - l.plan_t > if ultra { 0.5 } else { 0.2 } || l.plan_t < 0.0 {
                 l.plan_t = now;
                 l.set_plan(low_plan(g, still), &g.folk.taken);
             }
@@ -431,7 +469,7 @@ impl App {
             crate::land::terrain(&mut m, wr, t, lod);
         }
         let mut city = City { solid: vec![], hot: vec![], eye, sink: &mut self.scene.sink, dt, t, lod, taken: &g.folk.taken, wet: g.wx.wet, snow: g.wx.snow, rec: None };
-        for &(bx, by) in &blocks {
+        for &(bx, by) in blocks.iter().filter(|_| !ultra) {
             let area = Rect::new(bx as f32 * ROAD - 40.0, by as f32 * ROAD - 340.0, ROAD + 80.0, ROAD + 380.0);
             let wide = Rect::new(area.x - 170.0, area.y, area.w + 340.0, area.h);
             city.solid = solid.iter().copied().filter(|r| r.overlaps(&wide)).collect();
@@ -463,9 +501,11 @@ impl App {
             }
         }
         m.scenery = false;
-        crate::land::animals(&mut m, wr, t, lod);
+        if !ultra {
+            crate::land::animals(&mut m, wr, t, lod);
+        }
         crate::folk::draw(&mut m, g, wr, t, lod);
-        for a in &self.scene.cars {
+        for a in self.scene.cars.iter().filter(|_| !ultra) {
             if inside(a.x, a.y, 40.0) && m.fog_at(a.x, a.y) < 0.4 && a.show > 0.02 {
                 m.alpha = a.show;
                 crate::life::draw_auto(&mut m, a, t, lod);
@@ -485,14 +525,14 @@ impl App {
                 }
             }
         }
-        for k in 0..8 {
+        for k in 0..if ultra { 0 } else { 8 } {
             let x = train - k as f32 * 70.0;
             if inside(x, RAIL_Y, 60.0) && m.fog_at(x, RAIL_Y) < 0.4 {
                 train_car(&mut m, x, RAIL_Y, if k == 0 { c(0xe0a020) } else { c(0x6a6f76) }, k == 0);
             }
         }
         // where everyone on foot is shown this frame
-        let mut boxes: Vec<Rect> = self.scene.cars.iter().filter(|a| a.show > 0.5 && inside(a.x, a.y, 60.0)).map(|a| a.rect(7.0)).collect();
+        let mut boxes: Vec<Rect> = self.scene.cars.iter().filter(|a| !ultra && a.show > 0.5 && inside(a.x, a.y, 60.0)).map(|a| a.rect(7.0)).collect();
         boxes.extend(self.decor.iter().filter(|d| d.k < 2 && inside(d.x, d.y, 60.0)).map(|d| {
             let (w, h) = if d.a.cos().abs() > 0.5 { (22.0, 14.0) } else { (14.0, 22.0) };
             Rect::new(d.x - w, d.y - h, w * 2.0, h * 2.0)
@@ -507,7 +547,8 @@ impl App {
         let pos = |e: &Ent| self.scene.poses.get(e.id).map(|p| (p.x, p.y)).unwrap_or((e.x, e.y));
 
         // ---------- weather on the ground ----------
-        if crate::low::low() {
+        if ultra {
+        } else if calm {
             crate::more::bolts(&mut m, wr, t, g.wx.storm);
         } else {
             crate::weather::sky_marks(&mut m, &g.wx, wr, t);
@@ -531,13 +572,13 @@ impl App {
                 continue;
             }
             let col = if tf.o >= 0 { FAC[tf.o as usize].c } else { c(0xcfd6c8) };
-            m.arc(tf.x, tf.y, 110.0, 4.0, 2.8, rgba(col, 0.85), t * 0.1, 1.0, true);
+            m.arc(tf.x, tf.y, 110.0, 4.0, 2.8, rgba(col, 0.85), ts * 0.1, 1.0, true);
             let q = at(tf.x, tf.y, G);
             m.cyl(&q, 0.0, 0.0, 0.0, 34.0, 3.0, c(0x2a2f35));
             m.cyl(&q, 0.0, 0.0, 3.0, 30.0, 2.0, col);
             m.cyl(&q, 0.0, 0.0, 5.0, 26.0, 1.4, c(0x1a1e22));
             // a slowly turning coin, and the owner's flag
-            let k = yaw(&mv(&q, 0.0, 0.0, 22.0 + (t * 2.0).sin() * 2.0), t * 1.2);
+            let k = yaw(&mv(&q, 0.0, 0.0, 22.0 + (ts * 2.0).sin() * 2.0), ts * 1.2);
             let coin = roll(&k, std::f32::consts::FRAC_PI_2);
             m.cyl(&coin, 0.0, 0.0, -2.0, 11.0, 4.0, c(0xf0b828));
             m.cyl(&coin, 0.0, 0.0, -2.4, 8.4, 4.8, c(0xffd75a));
@@ -548,7 +589,7 @@ impl App {
                 }
             }
             if tf.o >= 0 {
-                flag(&mut m, &q, -22.0, -14.0, 4.0, 46.0, col, t);
+                flag(&mut m, &q, -22.0, -14.0, 4.0, 46.0, col, ts);
             }
             if tf.p > 0.0 && tf.p < 100.0 {
                 let pc = if tf.o >= 0 { col } else if tf.c >= 0 { FAC[tf.c as usize].c } else { WHITE };
@@ -568,7 +609,7 @@ impl App {
                 m.frame(e.x - s, e.y - s, s * 2.0, s * 2.0, 2.6, 2.9, WHITE);
                 if let Some(r) = e.rally {
                     m.line((e.x, e.y), (r.x, r.y), 2.4, 2.8, rgba(ACID, 0.6));
-                    flag(&mut m, &at(r.x, r.y, G), 0.0, 0.0, 0.0, 30.0, ACID, t);
+                    flag(&mut m, &at(r.x, r.y, G), 0.0, 0.0, 0.0, 30.0, ACID, ts);
                 }
             } else {
                 let (px, py) = pos(e);
@@ -604,15 +645,18 @@ impl App {
             }
         }
         if let Some(h) = g.hero() {
-            m.arc(h.x, h.y, AURA, 2.4, 2.8, rgba(HERO_ORANGE, 0.4), t * 0.1, 1.0, true);
+            m.arc(h.x, h.y, AURA, 2.4, 2.8, rgba(HERO_ORANGE, 0.4), ts * 0.1, 1.0, true);
         }
 
         // ---------- storefront lots, buildings, crew ----------
+        // (what is part of a tile already is not drawn twice)
+        let there = self.scene.low.as_ref().filter(|_| calm).map(|l| l.holds(&tiles)).unwrap_or_default();
         for &i in &lots {
             let (k, lx, ly) = g.lots[i];
             if g.lot_owner(i).is_none() {
-                m.shadow(lx - 42.0, ly - 36.0, 84.0, 72.0, 34.0);
-                front(&mut m, &at(lx, ly, G), k, None, t);
+                if !there.contains(&(LOT + i as u32)) {
+                    lot(&mut m, lx, ly, k, ts);
+                }
                 if self.lot_sel == Some(i) {
                     m.frame(lx - 54.0, ly - 54.0, 108.0, 108.0, 2.6, 2.9, WHITE);
                 }
@@ -623,12 +667,10 @@ impl App {
             let Kind::B(bt) = e.kind else { continue };
             let s = bt.d().s;
             let q = at(e.x, e.y, G + lift(e.x, e.y));
-            if !matches!(bt, BT::Spikes | BT::Airstrip) {
-                m.shadow(e.x - s * 0.42, e.y - s * 0.42, s * 0.84, s * 0.84, height(bt) * if e.done { 0.85 } else { e.prog.clamp(0.1, 0.85) });
+            if !there.contains(&e.id) {
+                house(&mut m, e.x, e.y, &Look { bt, f: e.f, lvl: e.lvl, done: e.done, prog: e.prog, ang: e.ang, flash: e.flash, boosts: e.boosts, time: if e.flash > 0.0 { t } else { ts } });
             }
-            building(&mut m, &q, &Look { bt, f: e.f, lvl: e.lvl, done: e.done, prog: e.prog, ang: e.ang, flash: e.flash, boosts: e.boosts, time: t });
             if e.done {
-                level_marks(&mut m, &q, e.lvl, s, e.f);
                 let p = e.hp / e.mhp;
                 if p < 0.5 {
                     // badly hurt buildings burn
@@ -686,7 +728,7 @@ impl App {
                     puff(&mut m, p.x - p.ang.cos() * d, p.y - p.ang.sin() * d, G + lift(p.x, p.y) + 2.0 + k * 6.0, 2.0 + k * 5.0, k * 3.0, Color::new(0.62, 0.6, 0.58, 0.32 * (1.0 - k) * p.run), Mat::Plain);
                 }
             }
-            unit(&mut m, &scl_h(&yaw(&at(p.x, p.y, G + bob + lift(p.x, p.y)), p.ang + look), rise), ut, e.f, &UnitLook { ang: p.ang, walk: e.walk, run: p.run, flash: e.flash, swing: e.swing, rank: e.rank(), hurt }, t, e.id);
+            unit(&mut m, &scl_h(&yaw(&at(p.x, p.y, G + bob + lift(p.x, p.y)), p.ang + look), rise), ut, e.f, &UnitLook { ang: p.ang, walk: if ultra { p.legs } else { e.walk }, run: p.run, flash: e.flash, swing: e.swing, rank: e.rank(), hurt }, t, e.id);
             m.alpha = 1.0;
             m.tint = (0.0, WHITE);
         }
@@ -737,7 +779,7 @@ impl App {
         }
 
         // ---------- shots, sparks and blasts ----------
-        for p in &g.projs {
+        for p in g.projs.iter().map(|p| p.ahead(self.owed)) {
             if (p.f != 0 && !g.is_vis(p.x, p.y)) || !inside(p.x, p.y, 60.0) {
                 continue;
             }
@@ -928,7 +970,7 @@ impl App {
         }
 
         // ---------- in the sky ----------
-        if z < 1.5 {
+        if z < 1.5 && !ultra {
             crate::more::sky(&mut m, wr, t);
             if let Some((hx, hy)) = chop {
                 crate::more::chopper(&mut m, hx, hy, t);
@@ -1047,7 +1089,8 @@ impl App {
 
         // ---------- to the screen ----------
         let m_night = m.night;
-        let rt = self.post.target();
+        let half = self.post.small();
+        let rt = half.clone().or_else(|| self.post.target());
         let mut cam = v.camera();
         cam.render_target = rt.clone();
         set_camera(&cam);
@@ -1061,7 +1104,9 @@ impl App {
             m.flush(&self.scene.studs);
         }
         set_default_camera();
-        if rt.is_some() {
+        if let Some(s) = &half {
+            draw_texture_ex(&s.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(screen_width(), screen_height())), flip_y: true, ..Default::default() });
+        } else if rt.is_some() {
             // glow is stronger at night, when the neon carries the picture
             self.post.finish((dark / 0.6).min(1.0), 0.55 + 1.1 * dark, crate::weather::grade(&g.wx, dark), t);
         }

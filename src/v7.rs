@@ -163,6 +163,7 @@ impl Game {
         if f != 0 {
             return base;
         }
+        let base = base * tier_price(k);
         let n = if k.is_lab() { self.ents.iter().filter(|e| e.f == 0 && e.bt().map(|b| b.is_lab()).unwrap_or(false)).count() } else { self.ents.iter().filter(|e| e.f == 0 && e.kind == Kind::B(k)).count() };
         let step = if k.is_lab() { 0.06 } else if matches!(k, BT::Wall | BT::Spikes) { 0.0 } else { 0.1 };
         (base * (1.0 + step * n as f32) * self.mod_mult(ModK::Build)).round()
@@ -1225,6 +1226,26 @@ impl Game {
     }
 
     // ---------- rivals grow with their part of the city ----------
+    /// How much tougher this gang's crew has become: health and damage both grow by this. It climbs with the clock, with
+    /// their Compound and with yours, so a big empire always has somebody to fear.
+    pub fn might(&self, f: usize) -> f32 {
+        if !(1..NG).contains(&f) {
+            return 1.0;
+        }
+        let late = ((self.t - 480.0) / 60.0).max(0.0);
+        let own = (self.hq_lvl(f) as f32 - 2.0).max(0.0);
+        let you = (self.hq_lvl(0) as f32 - 3.0).max(0.0);
+        (1.0 + (0.025 * late + 0.05 * own + 0.06 * you) * self.diff.d().grow).min(5.0)
+    }
+    /// Rivals earn more and ask for more money as the game goes on.
+    pub fn climb(&self) -> f32 {
+        (self.t / 600.0).max(1.0).powf(1.7)
+    }
+    /// How many gangs may be raiding you at the same time.
+    pub fn raids_at_once(&self) -> usize {
+        let m = self.t * self.diff.d().grow / 60.0;
+        1 + (m > 20.0) as usize + (m > 40.0) as usize
+    }
     /// Highest Compound level this gang aims for right now.
     pub fn ai_hq_target(&self, f: usize) -> u8 {
         let rich = self.area_rich[f];

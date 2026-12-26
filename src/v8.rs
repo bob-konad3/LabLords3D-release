@@ -254,7 +254,7 @@ impl Game {
         self.ents.iter().filter(|e| e.f == f && e.hp > 0.0).map(|e| Game::power(e, self.dmg_mult[f])).sum::<f32>().max(1.0)
     }
     pub fn rival_cost(&self, f: usize, k: usize) -> f32 {
-        let l = self.hq_lvl(f).max(1) as f32;
+        let l = self.hq_lvl(f).max(1) as f32 * self.climb();
         match k {
             0 => 1500.0 * l,
             1 => 0.0,

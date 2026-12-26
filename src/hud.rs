@@ -967,9 +967,13 @@ impl App {
         }
         y += h + 5.0;
         self.ui.text("Graphics (F3)", x + 10.0, y + h / 2.0 + 5.0, 16, INK);
-        let bw = (w - 118.0) / 3.0;
+        // (as wide as their names need)
+        let (part, mut bx) = ((w - 112.0) / 4.7, x + 112.0);
         for (i, (k, n)) in crate::low::LEVELS.into_iter().enumerate() {
-            if self.ui.choice(Rect::new(x + 118.0 + i as f32 * bw, y, bw - if i < 2 { 5.0 } else { 0.0 }, h), n, crate::low::gfx() == k, ACID) {
+            let bw = part * [1.35, 1.0, 1.3, 1.05][i];
+            let q = Rect::new(bx, y, bw - if i < 3 { 5.0 } else { 0.0 }, h);
+            bx += bw;
+            if self.ui.choice(q, n, crate::low::gfx() == k, ACID) {
                 self.set_graphics(k);
                 self.play(Sfx::Click);
             }
@@ -1205,9 +1209,8 @@ impl App {
             self.music_on = !self.music_on;
             self.play(Sfx::Click);
         }
-        let k = crate::low::gfx();
-        if self.ui.button(Rect::new(ix + (sw3 + 10.0) * 3.0, cy, sw3, 36.0), &format!("Graphics: {}", crate::low::LEVELS[k as usize].1), true, ACID) {
-            self.set_graphics(crate::low::LEVELS[(k as usize + 1) % 3].0);
+                if self.ui.button(Rect::new(ix + (sw3 + 10.0) * 3.0, cy, sw3, 36.0), &format!("Graphics: {}", crate::low::name()), true, ACID) {
+            self.set_graphics(crate::low::next());
             self.play(Sfx::Click);
         }
         cy += 36.0 + gap;

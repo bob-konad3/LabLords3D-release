@@ -959,13 +959,16 @@ pub struct Pose {
     pub run: f32,
     /// sideways nudge out of cars
     off: (f32, f32),
+    /// how far they walked and when that last changed
     last: (f32, f32),
+    /// the same, eased, for when the rules are worked out less often than the picture
+    pub legs: f32,
     seen: f32,
 }
 
 impl Pose {
     pub fn still(x: f32, y: f32, ang: f32) -> Pose {
-        Pose { x, y, ang, run: 0.0, off: (0.0, 0.0), last: (0.0, 0.0), seen: 0.0 }
+        Pose { x, y, ang, run: 0.0, off: (0.0, 0.0), last: (0.0, 0.0), legs: 0.0, seen: 0.0 }
     }
 }
 
@@ -981,7 +984,7 @@ impl Poses {
     }
     /// Follow the real unit at (x, y) facing `ang`; `cars` are boxes to keep out of.
     pub fn follow(&mut self, id: u32, x: f32, y: f32, ang: f32, walk: f32, dt: f32, now: f32, cars: &[Rect]) -> Pose {
-        let fresh = Pose { x, y, ang, run: 0.0, off: (0.0, 0.0), last: (walk, 0.0), seen: now };
+        let fresh = Pose { x, y, ang, run: 0.0, off: (0.0, 0.0), last: (walk, -9.0), legs: walk, seen: now };
         let p = self.0.entry(id).or_insert(fresh);
         if (p.x - p.off.0 - x).hypot(p.y - p.off.1 - y) > 70.0 || now - p.seen > 0.5 || now < p.seen {
             *p = fresh;
@@ -1013,7 +1016,12 @@ impl Poses {
         p.ang += d * k(13.0);
         // legs stop when the feet do, instead of freezing in mid stride
         let moving = walk - p.last.0 > 8.0 * dt;
+        if moving {
+            p.last.1 = now;
+        }
         p.last.0 = walk;
+        p.legs += (walk - p.legs) * k(16.0);
+        let moving = moving || now - p.last.1 < 0.09;
         p.run += (if moving { 1.0 } else { 0.0 } - p.run) * k(10.0);
         *p
     }

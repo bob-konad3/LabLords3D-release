@@ -227,6 +227,7 @@ pub enum PK {
     Rocket,
     Shell,
 }
+#[derive(Clone)]
 pub struct Proj {
     pub k: PK,
     pub x: f32,
@@ -241,6 +242,15 @@ pub struct Proj {
     pub src: u32,
     pub sp: f32,
     pub dead: bool,
+}
+impl Proj {
+    /// Where it has got to `dt` after the last step of the rules.
+    pub fn ahead(&self, dt: f32) -> Proj {
+        let (dx, dy) = (self.tx - self.x, self.ty - self.y);
+        let d = dx.hypot(dy).max(0.01);
+        let k = (self.sp * dt / d).min(1.0);
+        Proj { x: self.x + dx * k, y: self.y + dy * k, ..self.clone() }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -663,7 +673,7 @@ impl Game {
         let mut u = self.blank(Kind::U(t), f, x, y);
         let gym: u8 = self.ents.iter().filter(|e| e.f == f && e.done && e.is(BT::Gym)).map(|e| e.lvl).sum();
         let gym = 1.0 + (0.08 * gym as f32).min(0.4);
-        u.mhp = (t.d().hp * gym * if f == 0 { self.rm().hp * if self.has(tech::KEVLAR) { 1.12 } else { 1.0 } } else { self.diff.d().bot }).round();
+        u.mhp = (t.d().hp * gym * if f == 0 { self.rm().hp * if self.has(tech::KEVLAR) { 1.12 } else { 1.0 } } else { self.diff.d().bot * self.might(f) }).round();
         u.mhp = (u.mhp * self.crew_mult(f, t, 0) * self.arms_hp(f)).round();
         u.hp = u.mhp;
         u.ang = -1.57;
@@ -677,7 +687,7 @@ impl Game {
     /// None for what is not theirs to sell (crew, other gangs' buildings, the Compound, luxuries).
     pub fn sell_value(e: &Ent) -> Option<f32> {
         let bt = e.bt().filter(|b| e.f == 0 && e.hp > 0.0 && !matches!(b, BT::Hq | BT::Lux(_)))?;
-        let cost = bt.d().cost as f32;
+        let cost = (bt.d().cost as f32 * tier_price(bt)).round();
         Some(if e.done { (cost * 0.5 * e.lvl as f32).round() } else { cost })
     }
     /// Sell many buildings at once: how many went, and for how much. They come down with one crash between them, and
@@ -733,7 +743,7 @@ impl Game {
             }
             let kinds = (ARMS0..LABS.len()).filter(|&i| self.ents.iter().any(|e| e.f == f && e.done && e.is(BT::Lab(i as u8)))).count() as f32;
             let arm = arm + kinds * 0.05;
-            self.dmg_mult[f] = (1.0 + arm.min(0.7)) * self.arms_dmg(f) * if f == 0 { self.rm().dmg * self.crew_dmg * if self.has(tech::GUNS) { 1.12 } else { 1.0 } } else { self.diff.d().bot };
+            self.dmg_mult[f] = (1.0 + arm.min(0.7)) * self.arms_dmg(f) * if f == 0 { self.rm().dmg * self.crew_dmg * if self.has(tech::GUNS) { 1.12 } else { 1.0 } } else { self.diff.d().bot * self.might(f) };
             let allies = (1..NG).filter(|&o| o != f && self.alive[o] && self.ally[f][o]).count() as f32;
             self.inc_mult[f] = (1.0 + pawn.min(0.6) + allies * ALLY_TRADE) * if f == 0 { self.rm().all_inc } else { 1.0 };
         }
@@ -794,7 +804,7 @@ impl Game {
         if f > 0 {
             let a = &self.ai[f];
             let labs: f32 = if a.dis_labs > 0.0 { self.ents.iter().filter(|e| e.f == f && e.bt().map(|b| b.is_lab()).unwrap_or(false)).map(|e| self.inc_of(e, None)).sum() } else { 0.0 };
-            (s - labs * self.inc_mult[f]) * self.diff.d().inc * self.area_rich[f] * if a.dis_inc > 0.0 { 0.4 } else { 1.0 }
+            (s - labs * self.inc_mult[f]) * self.diff.d().inc * (1.0 + ((self.t - 180.0) / 420.0).max(0.0) * self.diff.d().grow) * self.area_rich[f] * if a.dis_inc > 0.0 { 0.4 } else { 1.0 }
         } else {
             s * self.v7_inc_mult()
         }
@@ -870,9 +880,9 @@ impl Game {
         match b.bt() {
             Some(t) => {
                 let base = if t == BT::Hq {
-                    hq_up(b.lvl) as f32
+                    if b.f == 0 { hq_up_mine(b.lvl) * self.diff.d().climb } else { hq_up(b.lvl) as f32 }
                 } else {
-                    let c = t.d().cost.max(100) as f32;
+                    let c = t.d().cost.max(100) as f32 * if b.f == 0 { tier_price(t) } else { 1.0 };
                     if b.lvl < 5 { c * 1.5 * b.lvl as f32 } else { c * 7.5 * 1.22f32.powi(b.lvl as i32 - 5) }
                 };
                 // rivals pay a capped price so they keep climbing with their area's wealth
@@ -1097,6 +1107,9 @@ impl Game {
         let mut best = None;
         let mut bs = f32::MAX;
         for e in &self.ents {
+            if (e.x - u.x).abs() > range + 100.0 || (e.y - u.y).abs() > range + 100.0 {
+                continue;
+            }
             if !self.hostile(e.f, u.f) || e.hp <= 0.0 || !self.alive[e.f] || e.op {
                 continue;
             }
@@ -1498,6 +1511,10 @@ impl Game {
                 let mut best: Option<&Ent> = None;
                 let mut bd = f32::MAX;
                 for e in &self.ents {
+                    // (most are far away: this is asked many thousand times a second)
+                    if (e.x - b.x).abs() > range + 100.0 || (e.y - b.y).abs() > range + 100.0 {
+                        continue;
+                    }
                     if !self.hostile(e.f, b.f) || e.hp <= 0.0 || !self.alive[e.f] || e.op {
                         continue;
                     }
@@ -1530,7 +1547,8 @@ impl Game {
             b.hp = (b.hp + b.mhp * 0.012 * dt).min(b.mhp);
         }
         if let Some(c) = d.smoke {
-            if gen_range(0.0, 1.0) < dt * 3.0 && self.on_screen(b.x, b.y) {
+            // (on Low the labs stand still, smoke and all)
+            if gen_range(0.0, 1.0) < dt * 3.0 && !crate::low::low() && self.on_screen(b.x, b.y) {
                 out.parts.push(Part {
                     x: b.x + gen_range(-12.0, 12.0),
                     y: b.y - d.s * 0.2,
@@ -2418,6 +2436,18 @@ impl Game {
         if frozen {
             self.ai[f].bt = 3.0;
         }
+        // the crew they already have gets tougher along with the gang
+        let gym: u8 = self.ents.iter().filter(|e| e.f == f && e.done && e.is(BT::Gym)).map(|e| e.lvl).sum();
+        let tough = dd.bot * self.might(f) * (1.0 + (0.08 * gym as f32).min(0.4));
+        for u in self.ents.iter_mut().filter(|e| e.f == f && e.hp > 0.0) {
+            if let Some(k) = u.ut() {
+                let want = (k.d().hp * tough).round();
+                if want > u.mhp * 1.03 {
+                    u.hp *= want / u.mhp;
+                    u.mhp = want;
+                }
+            }
+        }
         let cnt = |g: &Game, k: BT| g.ents.iter().filter(|e| e.f == f && e.is(k)).count() as i32;
         let lvl = hq.lvl;
 
@@ -2445,7 +2475,10 @@ impl Game {
                 (BT::Launcher, if lvl >= 2 { m((t - 330.0) / 220.0, 2) } else { 0 }),
                 (BT::Shock, if lvl >= 3 { m((t - 450.0) / 220.0 * fo, 3) } else { 0 }),
                 (BT::Mortar, if lvl >= 3 { m((t - 500.0) / 260.0 * fo, 2) } else { 0 }),
-                (BT::Rocket, if lvl >= 4 { m((t - 650.0) / 280.0 * fo, 2) } else { 0 }),
+                (BT::Rocket, if lvl >= 4 { m((t - 650.0) / 280.0 * fo, 4) } else { 0 }),
+                (BT::Cannon, if lvl >= 5 { m((t - 900.0) / 400.0 * fo, 4) } else { 0 }),
+                (BT::Bunker, m((t - 900.0) / 120.0 * fo, 8)),
+                (BT::Shock, if lvl >= 4 { m((t - 900.0) / 200.0 * fo, 6) } else { 0 }),
                 (BT::Pawn, if t > 330.0 { 1 } else { 0 }),
                 (BT::Crew, if t > 360.0 { 2 + (t > 800.0) as i32 } else { 1 }),
                 (BT::Wall, if t > 160.0 { m(t / 55.0 * fo, 16) } else { 0 }),
@@ -2660,10 +2693,10 @@ impl Game {
                 .filter(|u| u.f == f && !u.is_b() && u.role == Role::Guard && !u.retreat && u.hp > u.mhp * 0.6)
                 .map(|u| u.id)
                 .collect();
-            let need = (5 + wave * 3).min(40) as usize;
+            let need = (5 + wave * 3).min(55) as usize;
             if army.len() >= need + 3 || (t > nw + 60.0 && army.len() >= 8) {
                 // rest periods: nobody starts on you during a calm, and only one gang raids you at a time
-                let me_ok = t >= self.calm_until && self.raid_on_me().is_none();
+                let me_ok = t >= self.calm_until && self.raids_on_me() < self.raids_at_once();
                 let foes: Vec<usize> = (0..NG).filter(|&x| self.hostile(x, f) && self.alive[x] && (x != 0 || me_ok)).collect();
                 if foes.is_empty() {
                     return;
@@ -2786,7 +2819,7 @@ impl Game {
                 if raiders.is_empty() {
                     self.ai[f].phase = 0;
                     if a.tf == 0 {
-                        self.calm_until = self.calm_until.max(t + dd.rest);
+                        self.calm_until = self.calm_until.max(t + self.rest());
                     }
                 } else if near as f32 >= (raiders.len() - a.group2.len().min(raiders.len())) as f32 * 0.7 || self.ai[f].gather_t > 35.0 {
                     // siege crew (snipers, enforcers) go for the guns first; the rest hit the target
@@ -2845,7 +2878,7 @@ impl Game {
                     }
                     self.ai[f].phase = 0;
                     if a.tf == 0 {
-                        self.calm_until = self.calm_until.max(t + dd.rest);
+                        self.calm_until = self.calm_until.max(t + self.rest());
                     }
                 } else {
                     let tf = a.tf;
@@ -2859,7 +2892,7 @@ impl Game {
                         }
                         self.ai[f].phase = 0;
                     if a.tf == 0 {
-                        self.calm_until = self.calm_until.max(t + dd.rest);
+                        self.calm_until = self.calm_until.max(t + self.rest());
                     }
                         return;
                     }
@@ -3366,7 +3399,7 @@ impl Game {
         true
     }
     pub fn ally_cost(&self, f: usize) -> f32 {
-        (800.0 + self.t * 1.5).round().min(4000.0) * if self.att[f] > 70.0 { 0.5 } else { 1.0 }
+        ((800.0 + self.t * 1.5).min(4000.0) * self.climb()).round() * if self.att[f] > 70.0 { 0.5 } else { 1.0 }
     }
     pub fn propose(&mut self, f: usize) -> bool {
         if !self.alive[f] || self.ally[0][f] {
@@ -3887,7 +3920,7 @@ impl Game {
             return None;
         }
         let val: f32 = self.ents.iter().filter(|e| e.f == f && e.is_b()).map(|e| e.bt().unwrap().d().cost as f32 * e.lvl as f32).sum();
-        Some((val * 0.45 / 100.0).round() * 100.0 + 2000.0)
+        Some((val * 0.45 * self.climb() / 100.0).round() * 100.0 + 2000.0)
     }
     /// Take over an allied gang: their crews, buildings and turf become yours.
     pub fn merge(&mut self, f: usize) -> bool {
@@ -4110,6 +4143,14 @@ impl Game {
     /// Seconds of guaranteed calm left before a rival may start a raid on you.
     pub fn calm_left(&self) -> f32 {
         (self.calm_until - self.t).max(0.0)
+    }
+    /// Quiet seconds after a raid on you: they get shorter as the game goes on.
+    fn rest(&self) -> f32 {
+        let d = self.diff.d();
+        d.rest * (1.0 - 0.015 * d.grow * ((self.t - 480.0) / 60.0).max(0.0)).max(0.35)
+    }
+    pub fn raids_on_me(&self) -> usize {
+        (1..NG).filter(|&f| self.alive[f] && (self.ai[f].phase == 1 || self.ai[f].phase == 2) && self.ai[f].tf == 0).count()
     }
     /// Is someone currently massing or raiding you?
     pub fn raid_on_me(&self) -> Option<usize> {
