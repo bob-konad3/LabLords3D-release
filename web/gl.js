@@ -684,11 +684,6 @@ var importObject = {
             gl.bindTexture(target, GL.textures[texture]);
         },
         glTexImage2D: function (target, level, internalFormat, width, height, border, format, type, pixels) {
-            // (WebGL 2 wants to be told how deep a depth picture is: without this it stays empty)
-            if (internalFormat === 0x1902) {
-                internalFormat = 0x81A6;
-                type = 0x1405;
-            }
             gl.texImage2D(target, level, internalFormat, width, height, border, format, type,
                 pixels ? getArray(pixels, Uint8Array, texture_size(internalFormat, width, height)) : null);
         },
