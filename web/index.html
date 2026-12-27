@@ -2,11 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Lab Lords 3D</title>
-<meta name="description" content="Lab Lords 3D, a city strategy game, playable in the browser.">
+<meta name="description" content="Lab Lords 3D, a city strategy game, playable in the browser on a computer, tablet or phone.">
+<meta name="theme-color" content="#0b0e12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lab Lords">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <style>
   html, body { margin: 0; height: 100%; background: #140a3c; overflow: hidden; }
+  html, body, canvas { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   canvas { display: block; width: 100%; height: 100%; outline: none; }
   /* the loading page: a picture of the city that the game then brings to life, with the strip at the same place */
   #wait { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 12px;
@@ -19,6 +28,11 @@
     box-shadow: 0 0 22px rgba(255, 63, 180, .45), 0 6px 22px rgba(10, 4, 40, .6); }
   #wait p { margin: 0; }
   #wait a { color: #8dff5a; }
+  #wait button { padding: 12px 30px; border: 0; border-radius: 10px; color: #0a1c06; background: #8dff5a; font: 600 18px system-ui, sans-serif; }
+  .hint { font-size: 14px; padding: 3px 14px; border-radius: 14px; background: rgba(15, 8, 54, .8); }
+  .upright { display: none; }
+  @media (pointer: coarse) { .desk { display: none; } }
+  @media (pointer: coarse) and (orientation: portrait) { .upright { display: block; } }
   #bar { height: 7px; margin-top: 4px; border-radius: 4px; background: #0c0730; overflow: hidden; }
   #bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff5bc0, #5becff); background-size: 364px 100%; border-radius: 4px; }
   #wait.failed #bar { display: none; }
@@ -28,6 +42,8 @@
 <canvas id="glcanvas" tabindex="1"></canvas>
 <div id="wait">
   <h1>Lab Lords 3D</h1>
+  <p class="hint upright">Turn your phone sideways.</p>
+  <p class="hint desk">Works on phones and tablets too: open this page there.</p>
   <div id="box">
     <p id="say">Waking up the city...</p>
     <div id="bar"><i></i></div>
@@ -46,6 +62,8 @@
     wait.style.paddingBottom = 14 * k + "px";
     const fail = (why) => {
         say.innerHTML = why + ' You can also <a href="https://github.com/bob-konad3/LabLords3D-release/releases/latest">download the Windows version</a>.';
+        // (phones take the graphics away from a page that was out of sight for long)
+        if (matchMedia("(pointer: coarse)").matches) say.innerHTML = why + '<br><br><button onclick="location.reload()">Reload</button>';
         wait.className = "failed";
     };
     if (!window.WebAssembly || !document.createElement("canvas").getContext("webgl2")) {
