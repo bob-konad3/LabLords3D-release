@@ -696,8 +696,10 @@ impl Neon {
     }
     /// What to draw and how big, for this size of window.
     fn plan(&self) -> Plan {
+        // (the size of the game's 3D picture, so its settings count here too)
         let (w, h) = macroquad::window::screen_size();
-        let (w, h) = (w.max(16.0), h.max(16.0));
+        let (w, h) = crate::display::scene_size(w.max(16.0), h.max(16.0));
+        let (w, h) = (w as f32, h as f32);
         let force = std::env::var("LL_NEON").unwrap_or_default();
         let live = self.bright && (force == "live" || force != "still" && !low::low() && self.worse < 3);
         let (k, most, refl) = match (live, low::gfx()) {
@@ -1158,6 +1160,15 @@ pub async fn shots(shot: &str) {
                 get_screen_data().export_png(&format!("{shot}_city{b}.png"));
             }
             next_frame().await;
+        }
+        if b == 0 {
+            // how long a whole frame takes, with the card's part in it
+            let t0 = miniquad::date::now();
+            for _ in 0..20 {
+                draw(1.0 / 30.0, 1.0);
+                next_frame().await;
+            }
+            println!("a frame of the city takes {:.1} ms", (miniquad::date::now() - t0) * 50.0);
         }
     }
 }
