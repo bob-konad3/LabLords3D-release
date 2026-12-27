@@ -1513,6 +1513,7 @@ const DOING: [&str; 10] = ["Tuning the slap bass...", "Feeding Beaker the cat...
 /// The loading screen before there is a menu: `p` 0..1 of the way.
 pub fn draw_loading(title: &Font, body: &Font, p: f32, dt: f32) {
     crate::theme::neon(true);
+    touch::measure_screen();
     clear_background(BLACK);
     city_or_skyline(dt, 1.0);
     // (in a browser the page has filled the first half of the bar)

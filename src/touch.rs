@@ -75,7 +75,8 @@ pub fn mini_w() -> f32 {
 }
 
 /// How big everything is, from the size of the screen in the browser's own units (about 160 to the inch).
-fn measure_screen(menu: f32) {
+pub fn measure_screen() {
+    let menu = display::get().menu as f32 / 100.0;
     if !on() {
         set_unit_scale(None);
         SAFE.set([0.0; 4]);
@@ -381,7 +382,7 @@ impl Touch {
 impl App {
     /// What the interface knows as the mouse: under a finger, and pressed when that lets go.
     pub fn touch_tick(&mut self) {
-        measure_screen(display::get().menu as f32 / 100.0);
+        measure_screen();
         simulate_mouse_with_touch(!on());
         if !on() {
             self.ui.finger = None;

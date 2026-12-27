@@ -6,6 +6,9 @@ invent your own street variants, cut deals, sell on the dark web, launder the mo
 back, and take the whole city from six rival gangs, allies included. There is no story.
 
 ## v3.2: Pocket City
+- **A neon city welcomes you.** The title, the menu and the loading screens now play in front of a living 3D neon city, and the menu wears its colours. Each
+  of the four worlds has its own sky: sunset, desert red, a snowy night and green rain. The crew looks at your pointer, the big sign shows the money of your last
+  save, the news talks about the leader you picked, and a click next to the menu sets off fireworks.
 - **Lab Lords on phones and tablets.** The browser version now plays with fingers: open its page on the phone and tap. Every panel, every button and all
   21 Empire tabs are there, laid out anew for a small screen. Nothing was left out.
 - One finger moves the city, two fingers zoom. Tap to pick, tap again to send, hold and drag for a box around crew, hold a button to read what it does.
