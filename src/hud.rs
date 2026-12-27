@@ -33,7 +33,6 @@ pub struct Hud {
     pub banner: Option<(usize, f32)>,
     /// black over everything, 1 to 0, after a change of scene
     pub fade: f32,
-    /// the city behind the menu while it is being made: the game and the steps done
     /// seconds the neon city still hides a game that is starting
     pub curtain: f32,
     pub diff: usize,
