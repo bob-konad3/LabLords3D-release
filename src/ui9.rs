@@ -709,6 +709,7 @@ impl App {
 
 /// Shorten a line with "..." so it fits.
 pub fn clip(ui: &Ui, s: &str, w: f32, size: u16) -> String {
+    let s = &*touch::words(s);
     if ui.measure(s, size) <= w {
         return s.to_string();
     }

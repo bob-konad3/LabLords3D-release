@@ -91,7 +91,8 @@ fn measure_screen(menu: f32) {
 
 // ---------- words ----------
 /// Texts name keys and clicks. For fingers those go away or become taps. (Longest first where one holds another.)
-const SAY: [(&str, &str); 25] = [
+const SAY: [(&str, &str); 26] = [
+    (" Then set a Mixing lab to it with [ and ].", " Then pick it on a Mixing lab, under Next recipe."),
     ("Click again to confirm", "Tap again to confirm"),
     ("Right click ground to move, right click an enemy to attack.", "Tap the ground to move, tap an enemy to attack."),
     ("Right click the map to set a rally point.", "Hold a finger on the map to set a rally point."),
@@ -123,7 +124,7 @@ const KEYS: [&str; 36] = [
 ];
 /// The same words for someone without a keyboard.
 pub fn words(s: &str) -> Cow<'_, str> {
-    if !on() || !(s.contains(" (") || s.contains("lick") || s.contains("ress ") || s.contains("Shift+")) {
+    if !on() || !(s.contains(" (") || s.contains("lick") || s.contains("ress ") || s.contains("Shift+") || s.contains(" J ")) {
         return Cow::Borrowed(s);
     }
     let mut o = s.to_string();

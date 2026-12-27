@@ -136,6 +136,7 @@ struct Ui {
 }
 impl Ui {
     fn text(&self, s: &str, x: f32, y: f32, size: u16, col: Color) -> f32 {
+        let s = &*touch::words(s);
         if y > self.maxy.get() {
             self.maxy.set(y);
         }
@@ -145,6 +146,7 @@ impl Ui {
         draw_text_ex(s, x.round(), y.round(), TextParams { font: Some(&self.title), font_size: size, color: col, ..Default::default() }).width
     }
     fn measure(&self, s: &str, size: u16) -> f32 {
+        let s = &*touch::words(s);
         measure_text(s, Some(&self.body), size, 1.0).width
     }
     fn measure_title(&self, s: &str, size: u16) -> f32 {
@@ -740,7 +742,7 @@ impl App {
         if is_key_down(KeyCode::PageDown) { render::set_tilt(render::tilt() - dt * 0.6); }
         if is_key_pressed(KeyCode::End) { render::set_tilt(render::PITCH); }
         // on a slow PC, say once that there is a lighter setting
-        if !low::ultra() && !self.post.auto_off && std::env::var("LL_TEST").is_err() {
+        if !low::ultra() && !self.post.auto_off && !touch::on() && std::env::var("LL_TEST").is_err() {
             self.post.slow = if get_frame_time() > 1.0 / 30.0 { self.post.slow + get_frame_time().min(0.25) } else { (self.post.slow - get_frame_time()).max(0.0) };
             if self.post.slow > 6.0 {
                 self.post.auto_off = true;
@@ -1682,6 +1684,10 @@ impl App {
         #[cfg(target_arch = "wasm32")]
         {
             web::playing(self.state == State::Play && self.g.as_ref().is_some_and(|g| g.over == 0 && self.hud.saved != Some(g.t)));
+            // (a phone may close the page as soon as nobody looks at it)
+            if web::leaving() && self.state == State::Play && self.g.as_ref().is_some_and(|g| g.decision.is_none()) {
+                self.autosave_after(5.0);
+            }
         }
         self.ui.mouse = mouse_position().into();
         self.ui.pressed = is_mouse_button_pressed(MouseButton::Left);
@@ -1690,6 +1696,7 @@ impl App {
             self.toggle_fs();
         }
         self.display_tick();
+        self.ease();
         // the display settings: everything else waits, and gets no clicks or keys
         if self.hud.display.is_some() {
             if self.g.is_some() && (self.state != State::Menu || self.demo_load() >= 1.0) {
@@ -1697,7 +1704,7 @@ impl App {
             } else {
                 clear_background(BLACK);
             }
-            self.roomy("display", 664.0, if touch::on() { 400.0 } else { 0.0 }, |a| a.draw_display());
+            self.roomy("display", 664.0, if touch::on() { 400.0 } else { 0.0 }, |a| if touch::on() { a.phone_display() } else { a.draw_display() });
             self.tch.frame_done();
             self.update_audio(dt);
             return;
@@ -1720,6 +1727,7 @@ impl App {
                     self.draw_waking(ready);
                 }
                 if self.title {
+                    self.tch.covers(Rect::new(0.0, 0.0, screen_width(), screen_height()));
                     self.draw_title();
                     if get_last_key_pressed().is_some() || self.ui.pressed {
                         self.title = false;

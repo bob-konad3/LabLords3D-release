@@ -876,14 +876,77 @@ impl App {
             }
         }
         y += step + 2.0;
-        if self.ui.switch(Rect::new(0.0, y, half, h), Ic::Full, "Full screen", self.hud.fs) {
-            self.toggle_fs();
-        }
+        self.full_switch(Rect::new(0.0, y, half, h));
         if self.ui.button(Rect::new(half + 6.0, y, half, h), "Display and touch", true, ACID) {
             self.open_display();
         }
         // (the list knows its length by its lowest text)
         self.ui.text(" ", 0.0, y + h, 13, DIM);
+    }
+
+    /// (where a browser has no full screen, the page says how to get it)
+    fn full_switch(&mut self, r: Rect) {
+        #[cfg(target_arch = "wasm32")]
+        let on = self.hud.fs || web::installed();
+        #[cfg(not(target_arch = "wasm32"))]
+        let on = self.hud.fs;
+        if self.ui.switch(r, Ic::Full, "Full screen", on) {
+            self.toggle_fs();
+        }
+    }
+    /// The display settings that matter on a phone, instead of `draw_display`.
+    pub fn phone_display(&mut self) {
+        use crate::display::{get, Display, MENUS, NORMAL, SMOOTH};
+        let was = get();
+        let mut d = was;
+        let (sw, sh) = (screen_width(), screen_height());
+        let (w, h) = (640.0f32.min(sw - 16.0), 384.0f32.min(sh - 8.0));
+        let r = Rect::new(((sw - w) / 2.0).round(), ((sh - h) / 2.0).round(), w, h);
+        dim(0.5);
+        let mut open = !self.ui.window(r, Ic::Full, "DISPLAY AND TOUCH");
+        let (x, iw) = (r.x + 18.0, r.w - 36.0);
+        let (rh, half) = (36.0, (iw - 8.0) / 2.0);
+        let mut y = self.ui.head("TOUCH CONTROLS", "automatic goes by the device", x, r.y + 62.0, iw);
+        let bw = (iw - 12.0) / 3.0;
+        for (i, name) in ["Automatic", "Always on", "Mouse and keyboard"].into_iter().enumerate() {
+            if self.ui.choice(Rect::new(x + i as f32 * (bw + 6.0), y, bw, rh), name, touch::wish() == i as u8, ACID) {
+                touch::choose(i as u8);
+            }
+        }
+        y = self.ui.head("SIZE OF THE BUTTONS", "bigger is easier to hit, smaller shows more city", x, y + rh + 8.0, iw);
+        let bw = (iw - 30.0) / 6.0;
+        for (i, n) in MENUS.into_iter().enumerate() {
+            if self.ui.choice(Rect::new(x + i as f32 * (bw + 6.0), y, bw, rh), &format!("{n}%"), d.menu == n, ACID) {
+                d.menu = n;
+            }
+        }
+        y = self.ui.head("3D PICTURE", "lower is faster and saves battery", x, y + rh + 8.0, iw);
+        let detail = if d.detail == 100 { "3D detail: automatic".to_string() } else { format!("3D detail: {}%", d.detail) };
+        if let Some(v) = self.ui.slider(Rect::new(x, y, half, rh), Ic::Eye, &detail, (d.detail as f32 - 50.0) / 100.0) {
+            d.detail = 50 + (v * 20.0).round() as u32 * 5;
+        }
+        let bw = (half - 12.0) / 3.0;
+        for (i, (n, _)) in SMOOTH.into_iter().enumerate().take(3) {
+            let name = match i { 0 => "Edges: auto", 1 => "Rough", _ => "Smooth" };
+            if self.ui.choice(Rect::new(x + half + 8.0 + i as f32 * (bw + 6.0), y, bw, rh), name, d.smooth == n, ACID) {
+                d.smooth = n;
+            }
+        }
+        let by = r.y + r.h - 50.0;
+        if self.ui.button(Rect::new(x, by, half, 40.0), "Back to normal", Display { fs: d.fs, ..NORMAL } != d || touch::wish() != 0, rgba(ACID, 0.3)) {
+            d = Display { fs: d.fs, ..NORMAL };
+            touch::choose(0);
+        }
+        if self.ui.primary(Rect::new(x + half + 8.0, by, half, 40.0), "DONE", ACID) || is_key_pressed(KeyCode::Escape) {
+            open = false;
+        }
+        self.ui.draw_tip();
+        if d != was {
+            self.set_display(d);
+        }
+        if !open {
+            self.hud.display = None;
+        }
     }
 
     // ---------- the big map ----------
@@ -1089,7 +1152,7 @@ impl App {
                 }
                 let kw = a.ui.cap(k, x + 6.0, cy);
                 let tx = x + 142.0f32.max(kw + 16.0);
-                a.ui.text(&clip(&a.ui, d, x + cw - 14.0 - tx, 14), tx, cy + 5.0, 14, INK);
+                a.ui.text(d, tx, cy + 5.0, a.ui.fit(d, x + cw - 14.0 - tx, 14, 10), INK);
             }
         });
         if shut || (self.ui.pressed && !at.contains(self.ui.mouse)) {
