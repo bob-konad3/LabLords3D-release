@@ -559,13 +559,17 @@ pub struct DiffDef {
     pub first: f32,
     pub bld: f32,
     pub gap: f32,
+    /// how fast rival crews get tougher as the game goes on
+    pub grow: f32,
+    /// what the player pays for a better Compound
+    pub climb: f32,
 }
 impl Diff {
     pub fn d(self) -> DiffDef {
         match self {
-            Diff::Easy => DiffDef { name: "Easy", bot: 0.62, rest: 150.0, inc: 0.7, first: 260.0, bld: 0.7, gap: 150.0 },
-            Diff::Normal => DiffDef { name: "Normal", bot: 0.78, rest: 100.0, inc: 0.9, first: 180.0, bld: 1.0, gap: 120.0 },
-            Diff::Hard => DiffDef { name: "Hard", bot: 0.92, rest: 65.0, inc: 1.35, first: 120.0, bld: 1.35, gap: 90.0 },
+            Diff::Easy => DiffDef { name: "Easy", bot: 0.62, rest: 150.0, inc: 0.7, first: 260.0, bld: 0.7, gap: 150.0, grow: 0.5, climb: 0.5 },
+            Diff::Normal => DiffDef { name: "Normal", bot: 0.78, rest: 100.0, inc: 0.9, first: 180.0, bld: 1.0, gap: 120.0, grow: 1.0, climb: 1.0 },
+            Diff::Hard => DiffDef { name: "Hard", bot: 0.92, rest: 65.0, inc: 1.35, first: 120.0, bld: 1.35, gap: 90.0, grow: 1.35, climb: 1.4 },
         }
     }
 }
@@ -631,22 +635,22 @@ pub const REP_TITLES: [&str; 40] = [
 pub const REP_PERKS: [&str; 41] = [
     "", "",
     "+10% lab income",
-    "2nd deal slot. Compound level 2 can be bought",
-    "+10% crew health",
+    "2nd deal slot",
+    "+10% crew health. Compound level 2 can be bought",
     "Laced bomb recharges 25% faster",
-    "Compound level 3 can be bought. Deals pay +15%",
+    "Deals pay +15%",
     "+10% crew damage",
-    "3rd deal slot",
+    "3rd deal slot. Compound level 3 can be bought",
     "+15% lab income",
     "Bigger deals (+40% size)",
     "Crew train 25% faster",
     "+10% crew health",
-    "Deals pay +15%. Fronts wash 25% faster",
+    "Deals pay +15%. Fronts wash 25% faster. Compound level 4 can be bought",
     "+10% crew damage",
     "4th deal slot",
     "+15% lab income",
     "Laced bomb recharges 25% faster",
-    "Bigger deals (+40% size). Fronts wash 25% faster",
+    "Bigger deals (+40% size). Fronts wash 25% faster. Compound level 5 can be bought",
     "+10% crew health and damage",
     "Kingpin: +25% to all income",
     "+15% lab income",
@@ -675,9 +679,17 @@ pub const REP_PERKS: [&str; 41] = [
 pub const MAX_LVL: u8 = 20;
 /// Rep needed to buy Compound level `l + 1` (from level `l`).
 pub fn hq_rep(l: u8) -> u32 {
-    if l < 5 { [0, 3, 6, 10, 14][l as usize] } else { (14.0 + (l as f32 - 4.0) * 1.75).round() as u32 }
+    if l < 5 { [0, 4, 8, 13, 18][l as usize] } else { (18.0 + (l as f32 - 4.0) * 1.47).round() as u32 }
 }
-/// Price of Compound level `l + 1`.
+/// Price of Compound level `l + 1` for the player, before the difficulty. The first five each open a tier of labs.
+pub fn hq_up_mine(l: u8) -> f32 {
+    if l < 5 { [0.0, 3000.0, 30_000.0, 200_000.0, 900_000.0][l as usize] } else { 900_000.0 * 1.35f32.powi(l as i32 - 4) }
+}
+/// How much more than the list price the player pays for a lab of this tier.
+pub fn tier_price(k: BT) -> f32 {
+    if k.is_lab() { [1.0, 1.0, 1.3, 1.7, 2.1, 2.6][(k.d().req as usize).min(5)] } else { 1.0 }
+}
+/// What rivals pay for the same.
 pub fn hq_up(l: u8) -> i32 {
     if l < 5 { [0, 700, 1600, 3200, 6000][l as usize] } else { (6000.0 * 1.62f32.powi(l as i32 - 4)).round() as i32 }
 }

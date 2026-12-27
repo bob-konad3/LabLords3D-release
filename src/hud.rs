@@ -280,7 +280,7 @@ impl App {
         let bcd = self.g.as_ref().unwrap().ai[0].bomb_cd;
         let bomb = if bcd > 0.0 { format!("Laced bomb (E)\nReady in {}s", bcd.ceil()) } else { "Laced bomb (E)\nThrow it near your Compound or a launcher".to_string() };
         let land = self.mode == Mode::Land;
-        let list: [(Ic, bool, Color, &str); 9] = [
+        let list: [(Ic, bool, Color, &str); 10] = [
             (Ic::Pause, self.paused, GOLD, "Pause and settings (P)"),
             (Ic::Voice, self.voice.on, ACID, if self.voice.on { "Voices are on (N)" } else { "Voices are off (N)" }),
             (Ic::Note, self.music_on, ACID, if self.music_on { "Music is on (M)" } else { "Music is off (M)" }),
@@ -290,6 +290,7 @@ impl App {
             (Ic::Bomb, self.mode == Mode::Bomb, BAD, &bomb),
             (Ic::Land, land, ACID, "Buy land (L)\nSee every block for sale and its price"),
             (Ic::Map, self.hud.map, ACID, "Map (O)"),
+            (Ic::Trash, self.mode == Mode::Delete, BAD, "Delete buildings (Del)\nMark many at once and sell them together"),
         ];
         let mut bx = sw - 12.0;
         let mut clicked = None;
@@ -313,7 +314,7 @@ impl App {
         bx -= 97.0;
         let r = Rect::new(bx, 11.0, 96.0, 34.0);
         if self.ui.button(r, "", true, ACID) {
-            clicked = Some(9);
+            clicked = Some(10);
         }
         icon(Ic::Tower, r.x + 18.0, r.y + 17.0, 18.0, ACID);
         self.ui.text("Empire", r.x + 33.0, r.y + 22.5, 16, INK);
@@ -328,7 +329,8 @@ impl App {
             Some(6) => self.start_bomb(),
             Some(7) => self.mode = if land { Mode::None } else { Mode::Land },
             Some(8) => self.open_map(),
-            Some(9) => {
+            Some(9) => self.toggle_delete(),
+            Some(10) => {
                 self.panel = if self.panel.is_some() { None } else { Some(0) };
                 self.emp_scroll = 0;
             }
@@ -463,6 +465,16 @@ impl App {
             glass(r, 9.0, 1.0);
             icon(Ic::Land, r.x + 20.0, r.y + 17.0, 18.0, GOLD);
             self.ui.text(&ui9::clip(&self.ui, "Buying land: click a gold block to buy it. L or Esc when you are done.", r.w - 48.0, 15), r.x + 38.0, r.y + 22.0, 15, INK);
+            y += 40.0;
+        }
+        if self.mode == Mode::Delete && self.panel.is_none() {
+            let r = Rect::new(lx + (room - 520.0f32.min(room)) / 2.0, y, 520.0f32.min(room), 34.0);
+            glass(r, 9.0, 1.0);
+            edge(r, 9.0, 1.0, rgba(BAD, 0.7));
+            icon(Ic::Trash, r.x + 20.0, r.y + 17.0, 18.0, BAD);
+            let n = self.marks.len();
+            let s = if n == 0 { "Drag a box over buildings".to_string() } else { format!("{n} marked: press Delete twice") };
+            self.ui.text(&ui9::clip(&self.ui, &s, r.w - 48.0, 15), r.x + 38.0, r.y + 22.0, 15, INK);
             y += 40.0;
         }
         for (ic, m, col) in msgs.iter().take(4) {
@@ -961,9 +973,13 @@ impl App {
         }
         y += h + 5.0;
         self.ui.text("Graphics (F3)", x + 10.0, y + h / 2.0 + 5.0, 16, INK);
-        let bw = (w - 118.0) / 3.0;
+        // (as wide as their names need)
+        let (part, mut bx) = ((w - 112.0) / 4.7, x + 112.0);
         for (i, (k, n)) in crate::low::LEVELS.into_iter().enumerate() {
-            if self.ui.choice(Rect::new(x + 118.0 + i as f32 * bw, y, bw - if i < 2 { 5.0 } else { 0.0 }, h), n, crate::low::gfx() == k, ACID) {
+            let bw = part * [1.35, 1.0, 1.3, 1.05][i];
+            let q = Rect::new(bx, y, bw - if i < 3 { 5.0 } else { 0.0 }, h);
+            bx += bw;
+            if self.ui.choice(q, n, crate::low::gfx() == k, ACID) {
                 self.set_graphics(k);
                 self.play(Sfx::Click);
             }
@@ -1039,7 +1055,7 @@ impl App {
                 ("U / Shift+U", "Upgrade it / all of that type"),
                 ("R", "Repair selected building"),
                 ("K", "Fuse with a nearby defense"),
-                ("Delete", "Sell (full refund if unfinished)"),
+                ("Delete", "Sell it / nothing picked: delete many"),
                 ("[ / ]", "Change Mixing lab recipe"),
                 ("G", "Empire panel"),
                 ("1..0 (panel)", "Switch Empire tabs (0 = Ops)"),
@@ -1204,9 +1220,8 @@ impl App {
             self.music_on = !self.music_on;
             self.play(Sfx::Click);
         }
-        let k = crate::low::gfx();
-        if self.ui.button(Rect::new(ix + (sw3 + 10.0) * 3.0, cy, sw3, 36.0), &format!("Graphics: {}", crate::low::LEVELS[k as usize].1), true, ACID) {
-            self.set_graphics(crate::low::LEVELS[(k as usize + 1) % 3].0);
+                if self.ui.button(Rect::new(ix + (sw3 + 10.0) * 3.0, cy, sw3, 36.0), &format!("Graphics: {}", crate::low::name()), true, ACID) {
+            self.set_graphics(crate::low::next());
             self.play(Sfx::Click);
         }
         if self.ui.button(Rect::new(ix + (sw3 + 10.0) * 4.0, cy, sw3, 36.0), "Display (F4)", true, ACID) {

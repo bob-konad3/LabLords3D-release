@@ -2,7 +2,7 @@
 "use strict";
 (function () {
     const SLOTS = ["LabLords3D.save", "LabLords3D.auto.save"]; // the player's own, the autosave; with ".when" the time
-    const LEVEL = "LabLords3D.graphics"; // 0 low, 1 medium, 2 high
+    const LEVEL = "LabLords3D.graphics"; // 0 low, 1 medium, 2 high, 3 ultra low
     const DISPLAY = "LabLords3D.display"; // resolution and the like, as text
     let display = null;
     let slot = null; // the saved game's bytes, read once
@@ -21,14 +21,14 @@
     function level() {
         try {
             const n = parseInt(localStorage.getItem(LEVEL), 10);
-            return n >= 0 && n <= 2 ? n : -1;
+            return n >= 0 && n <= 3 ? n : -1;
         } catch (e) {
             return -1;
         }
     }
-    // smooth edges cost a weak computer a lot, so Low (what everyone starts on) goes without
+    // smooth edges cost a weak computer a lot, so Low (what everyone starts on) and Ultra Low go without
     const context = canvas.getContext;
-    canvas.getContext = (kind, o) => context.call(canvas, kind, Object.assign({ antialias: level() > 0, alpha: false }, o));
+    canvas.getContext = (kind, o) => context.call(canvas, kind, Object.assign({ antialias: level() === 1 || level() === 2, alpha: false }, o));
     function hush() {
         if (voice) { voice.onplaying = voice.onerror = null; voice.pause(); }
         voice = null;

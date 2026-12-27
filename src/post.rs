@@ -147,6 +147,8 @@ impl Post {
         let (fw, fh) = ((screen_width() * d).round(), (screen_height() * d).round());
         let (w, h) = crate::display::scene_size(fw, fh);
         let n = crate::display::samples();
+        // (on Ultra Low the city is a smaller picture stretched over the screen; the readouts stay sharp)
+        let (w, h, n) = if crate::low::ultra() { (w.min((fw * 0.6) as u32).max(16), h.min((fh * 0.6) as u32).max(16), 1) } else { (w, h, n) };
         // Low draws straight to the screen, unless the display settings ask for another size or smooth edges
         if !self.on && n == 1 && (w, h) == (fw as u32, fh as u32) {
             (self.scene, self.a, self.b) = (None, None, None);

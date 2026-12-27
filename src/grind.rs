@@ -78,7 +78,7 @@ pub fn run(minutes: f32) {
     macroquad::rand::srand(std::env::var("LL_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
     let expand = std::env::var("LL_LAND").is_ok();
     let (mut land_t, mut talk_t) = (0.0, 0.0);
-    let mut g = Game::new(Diff::Normal);
+    let mut g = Game::new(match std::env::var("LL_DIFF").as_deref() { Ok("0") => Diff::Easy, Ok("2") => Diff::Hard, _ => Diff::Normal });
     let dt = 1.0 / 30.0;
     let mut spent_land = 0.0;
     let mut next_log = 60.0;
@@ -236,6 +236,7 @@ pub fn run(minutes: f32) {
             let raw: f32 = g.ents.iter().filter(|e| e.f == 0 && e.is_b()).map(|e| g.inc_of(e, h)).sum();
             eprintln!("    labs done {} raw inc {:.0} v7mult {:.2} inc_mult {:.2} heat {:.0} mods {:?}", done, raw, g.v7_inc_mult(), g.inc_mult[0], g.heat, g.mods.iter().map(|m| (m.why.clone(), m.mult)).collect::<Vec<_>>());
             let labs: Vec<u8> = g.ents.iter().filter(|e| e.f == 0 && e.bt().map(|b| b.is_lab()).unwrap_or(false)).map(|e| e.lvl).collect();
+            eprintln!("    war: might {:.2} you {:.0} them {:?} crew {:?} your buildings {} raids now {} calm {:.0} core hp {:.0}", g.might(1), g.fpow(0), (1..NG).map(|f| g.fpow(f) as i32).collect::<Vec<_>>(), (1..NG).map(|f| g.pop_of(f)).collect::<Vec<_>>(), g.ents.iter().filter(|e| e.f == 0 && e.is_b()).count(), g.raids_on_me(), g.calm_left(), g.ents.iter().find(|e| e.f == 0 && e.is(BT::Hq)).map(|e| e.hp).unwrap_or(0.0));
             eprintln!(
                 "min {:>3.0}: earned ${:>11.0} cash ${:>10.0} dirty ${:>9.0} inc ${:>7.0}/s  hq {} rep {} labs {} (max lvl {}) land {} (${:.0}) clients {} busts {} deals {} events {} lux {} ai_hq {:?}",
                 g.t / 60.0,
@@ -456,4 +457,41 @@ pub fn cars(minutes: f32) {
     println!("weather check: {}", if bad.is_empty() { "ok".to_string() } else { format!("FAILED\n{}", bad.join("\n")) });
     let ok = lost == 0 && jumps == 0 && turns > 100 && hits as f32 / n as f32 <= 0.005 && run_over as f32 / n as f32 <= 0.01;
     println!("traffic check: {}", if ok { "ok" } else { "FAILED" });
+}
+
+/// LL_DELETE: selling many buildings at once pays what selling each one pays, takes only what may be sold, and the
+/// game goes on.
+pub fn delete_check() -> Result<(), String> {
+    let mut g = Game::new(Diff::Normal);
+    for i in 0..60 {
+        let k = [BT::Lab(0), BT::Wall, BT::Tower, BT::Crew, BT::Front(0)][i % 5];
+        g.add_b(k, 0, HOMES[0].0 + 200.0 + (i % 10) as f32 * 70.0, HOMES[0].1 + (i / 10) as f32 * 70.0, i % 4 != 0);
+    }
+    for _ in 0..60 {
+        g.step(1.0 / 30.0);
+    }
+    let all: std::collections::HashSet<u32> = g.ents.iter().map(|e| e.id).collect();
+    let mine = |g: &Game| g.ents.iter().filter(|e| e.f == 0 && e.is_b()).count();
+    let theirs = |g: &Game| g.ents.iter().filter(|e| e.f != 0 || !e.is_b()).count();
+    let want: f32 = g.ents.iter().filter_map(Game::sell_value).sum();
+    let (cash, had, others) = (g.cash[0], mine(&g), theirs(&g));
+    let (n, sum) = g.sell_many(&all);
+    println!("sold {n} of {had} buildings for {sum}");
+    if n < 60 || mine(&g) != had - n || theirs(&g) != others {
+        return Err(format!("wrong buildings went: {n} sold, {} left, others {others} then {}", mine(&g), theirs(&g)));
+    }
+    if !g.ents.iter().any(|e| e.f == 0 && e.is(BT::Hq)) {
+        return Err("the Compound was sold".into());
+    }
+    if (sum - want).abs() > 1.0 || (g.cash[0] - cash - sum).abs() > 1.0 {
+        return Err(format!("paid {}, worth {want}", g.cash[0] - cash));
+    }
+    if g.sell_many(&all) != (0, 0.0) {
+        return Err("sold twice".into());
+    }
+    for _ in 0..3600 {
+        g.step(1.0 / 30.0);
+        g.toasts.clear();
+    }
+    if g.over != 0 { Err("the game ended".into()) } else { Ok(()) }
 }

@@ -49,8 +49,10 @@ original v9 code. The one rule change is how crew walk (below).
 ### 3D v2
 - Neon glow and a colour grade: signs, labs and headlights now bloom, and nights look deep blue instead of flat.
   (On Medium and High graphics.)
-- Three graphics levels: Low, Medium and High. The game starts on Low, which is made for Chromebooks and old laptops:
-  the whole map still shows, with fewer small bricks and no glow. Medium adds the glow, smooth edges and more detail;
+- Four graphics levels: Ultra Low, Low, Medium and High. The game starts on Low, which is made for Chromebooks and old
+  laptops: the whole map still shows, with fewer small bricks and no glow, and labs and other buildings stand still.
+  Shooting, explosions and crew still move. Ultra Low is for the very cheapest computers: a less sharp city with rougher
+  shapes and no traffic, animals or weather, while the buttons and text stay sharp. Medium adds the glow, smooth edges and more detail;
   High is the full look for fast computers. Change it with F3, on the main menu or in the pause menu. It is remembered.
 - Buildings that fall leave a scorch mark, glowing embers and rubble, which fade over four minutes. Looks only.
 - The minimap shows the city blocks with the roads between them, and your land in your colour.
@@ -80,6 +82,9 @@ With Discord open, the Windows version shows your city, act, leader and time pla
 - Tab / Shift+Tab: build tabs. 1-0: build from the tab (or train units when a trainer is selected).
 - Drag while placing Walls or Spike strips to lay a whole line.
 - U upgrade, Shift+U upgrade all of that type, R repair, Delete sell (full refund if not finished).
+- Delete many at once: the trash button at the top, or Delete with nothing picked. Drag a box over buildings or click them
+  to mark them, double-click for every one of that type on screen, Shift+drag to unmark. Then press Delete (or Backspace)
+  twice, or the red button twice. Esc leaves. Your Compound is never deleted.
 - [ and ] change a Mixing lab's recipe. J sends crew to a planned joint attack.
 - K fuses the selected defense with a matching one next to it.
 - G Empire panel (1-0 switch tabs, 0 = Ops). E laced bomb, Q your leader's special. P pause, M music, N voices, F5 save, F4 display settings, F11 fullscreen, F12 picture, Y dance, Esc close.
@@ -110,6 +115,7 @@ With Discord open, the Windows version shows your city, act, leader and time pla
   to wipe your heat for 5 minutes. They raid the other gangs too.
 - Tiers 4 and 5: ten top-end labs making stronger street forms (Crack, Ice, Oxy, Heroin, Black Tar, Fishscale,
   China White, Pink Tusi, Blue Ice, Moon Rocks), unlocked at Compound 4 and 5.
+- Higher tiers take real work: Compounds 3, 4 and 5 cost far more and need more reputation, and higher tier labs cost more.
 - Arms tab: four weapon factories that make crates you sell in deals and on the dark web. Each kind you run also
   gives your whole crew +5% damage.
 - Dark web (Empire > Dark Web): build a Server room, then ship drugs and weapon crates to buyers around the
@@ -171,6 +177,8 @@ With Discord open, the Windows version shows your city, act, leader and time pla
   Private jet fleet $2M, Casino resort $5M, Bought senator $8M, Private army $12M, Offshore bank $20M,
   Spy satellite $25M, Island fortress $40M and the Golden statue $75M. Each one shows up next to your
   Compound and gives a big lasting bonus.
+- Rival gangs keep getting stronger: from about 8 minutes in, their crew get tougher and hit harder, they earn more, and
+  later on two or three gangs can raid you at once. Hard makes this faster, Easy slower.
 - Rival gangs level their Compounds up to 20 over time, faster when their part of the city is rich (Gangs tab
   shows each gang's level and area).
 - Bigger, bolder interface: glowing framed panels, a news ticker with running effects, screen shake on big
