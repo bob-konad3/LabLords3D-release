@@ -16,6 +16,8 @@ static WISH: AtomicU8 = AtomicU8::new(0);
 thread_local! {
     /// the parts of the screen that a notch or a gesture bar covers, in units: left, top, right, bottom
     static SAFE: Cell<[f32; 4]> = const { Cell::new([0.0; 4]) };
+    /// for LL_THUMB: the middle of everything that could be pressed in this frame
+    pub static HOT: std::cell::RefCell<Option<Vec<Vec2>>> = const { std::cell::RefCell::new(None) };
     /// what a sheet may draw on, in real pixels
     pub static OUTER: Cell<Option<(i32, i32, i32, i32)>> = const { Cell::new(None) };
 }
@@ -51,6 +53,16 @@ pub fn choose(w: u8) {
     #[cfg(target_arch = "wasm32")]
     web::keep_touch_wish(w);
     decide();
+}
+
+/// Tell LL_THUMB that this can be pressed.
+pub fn hot(r: Rect) {
+    HOT.with_borrow_mut(|h| {
+        if let Some(h) = h {
+            let c = r.center();
+            h.push(macroquad::window::layer().map_or(c, |l| vec2(l.x, l.y) + c * l.k));
+        }
+    });
 }
 
 /// Height of the bar along the top.
@@ -251,6 +263,8 @@ pub struct Touch {
     pub shown: f32,
     /// a finger that is not there, for tests
     pub fake: Option<Option<Vec2>>,
+    /// when the page went out of sight, in seconds; 0 while it is seen
+    away: f64,
     /// the block picked while buying land
     pub block: Option<(usize, usize)>,
 }
@@ -720,5 +734,35 @@ impl App {
 /// A short buzz, where the phone has one.
 pub fn buzz(_ms: u32) {
     #[cfg(target_arch = "wasm32")]
-    web::buzz(_ms);
+    if on() {
+        web::buzz(_ms);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl App {
+    /// The game stands still while nobody looks at the page. Somebody kept an eye on things.
+    pub fn welcome_back(&mut self, leaving: bool) {
+        let now = macroquad::miniquad::date::now();
+        if leaving {
+            self.tch.away = now;
+            return;
+        }
+        let gone = if self.tch.away > 0.0 { now - self.tch.away } else { 0.0 };
+        self.tch.away = 0.0;
+        if gone < 90.0 || self.state != State::Play {
+            return;
+        }
+        let long = if gone < 5400.0 { format!("{:.0} minutes", (gone / 60.0).max(2.0)) } else if gone < 172_800.0 { format!("{:.0} hours", gone / 3600.0) } else { format!("{:.0} days", gone / 86400.0) };
+        let line = [
+            "Nobody burned anything down.",
+            "I told the police you were in the bath.",
+            "The cat ran the place. Profits are up.",
+            "I ate your sandwich. It was that or let it go to waste.",
+            "I held my breath the whole time.",
+        ][gone as usize % 5];
+        if let Some(g) = self.g.as_mut() {
+            g.toast(&format!("Skeeter: you were gone {long}. {line}"), false);
+        }
+    }
 }

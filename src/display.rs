@@ -210,7 +210,8 @@ impl App {
     /// unless the player picked a level.
     pub fn ease(&mut self) {
         let ft = get_frame_time();
-        if !touch::on() || self.state != State::Play || low::ultra() || std::env::var("LL_TEST").is_ok() {
+        // (the first seconds of a game are spent building the city)
+        if !touch::on() || self.state != State::Play || self.g.as_ref().is_none_or(|g| g.t < 8.0) || low::ultra() || std::env::var("LL_TEST").is_ok() {
             return;
         }
         // (a hiccup of half a second is something loading, not a slow phone)

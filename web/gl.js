@@ -1275,7 +1275,7 @@ var importObject = {
             };
 
             canvas.addEventListener("touchstart", function (event) {
-                event.preventDefault();
+                if (event.cancelable) event.preventDefault();
 
                 for (const touch of event.changedTouches) {
                     let relative_position = mouse_relative_position(touch.clientX, touch.clientY);
@@ -1283,7 +1283,7 @@ var importObject = {
                 }
             });
             canvas.addEventListener("touchend", function (event) {
-                event.preventDefault();
+                if (event.cancelable) event.preventDefault();
 
                 for (const touch of event.changedTouches) {
                     let relative_position = mouse_relative_position(touch.clientX, touch.clientY);
@@ -1291,7 +1291,7 @@ var importObject = {
                 }
             });
             canvas.addEventListener("touchcancel", function (event) {
-                event.preventDefault();
+                if (event.cancelable) event.preventDefault();
 
                 for (const touch of event.changedTouches) {
                     let relative_position = mouse_relative_position(touch.clientX, touch.clientY);
@@ -1299,7 +1299,7 @@ var importObject = {
                 }
             });
             canvas.addEventListener("touchmove", function (event) {
-                event.preventDefault();
+                if (event.cancelable) event.preventDefault();
 
                 for (const touch of event.changedTouches) {
                     let relative_position = mouse_relative_position(touch.clientX, touch.clientY);

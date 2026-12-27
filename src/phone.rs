@@ -1106,7 +1106,7 @@ impl App {
         }
     }
     pub fn phone_help(&mut self) {
-        const ROWS: [(&str, &str); 26] = [
+        const ROWS: [(&str, &str); 27] = [
             ("Drag", "Move the map"),
             ("Pinch", "Zoom in and out"),
             ("Tap", "Pick crew, a building or a person"),
@@ -1131,7 +1131,8 @@ impl App {
             ("More > Tilt", "Tilt the camera"),
             ("More > Photo mode", "Only the city. Tap to come back"),
             ("Tower, Map, Pause", "Empire, the big map, settings and saving"),
-            ("More > Dance", "What it says"),
+            ("More > Dance", "What it says. Android: shake the phone"),
+            ("Raid and police notes", "Tap one to fly there"),
             ("Leaving the page", "The game saves itself first"),
         ];
         let (sw, sh, s) = (screen_width(), screen_height(), safe());
@@ -1326,6 +1327,9 @@ impl App {
 
 /// LL_THUMB=1000: random taps, drags and holds all over the game, to find what falls over.
 pub async fn thumb(app: &mut App, n: usize) {
+    // (LL_SEED for other taps)
+    macroquad::rand::srand(std::env::var("LL_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1));
+    app.g.as_mut().unwrap().cash[0] = 200_000.0;
     let mut at: Option<(Vec2, Vec2, i32)> = None;
     let mut seen = [0; 6];
     for i in 0..n {
@@ -1334,11 +1338,15 @@ pub async fn thumb(app: &mut App, n: usize) {
             Some((p, v, left)) if left > 0 => Some((p + v, v, left - 1)),
             Some(_) => None,
             None => {
-                let v = if gen_range(0.0, 1.0) < 0.3 { vec2(gen_range(-14.0, 14.0), gen_range(-14.0, 14.0)) } else { Vec2::ZERO };
-                Some((vec2(gen_range(0.0, sw), gen_range(0.0, sh)), v, if gen_range(0.0, 1.0) < 0.1 { 40 } else { gen_range(1, 9) }))
+                let v = if gen_range(0.0, 1.0) < 0.12 { vec2(gen_range(-14.0, 14.0), gen_range(-14.0, 14.0)) } else { Vec2::ZERO };
+                // mostly on something that can be pressed
+                let hot = touch::HOT.take().unwrap_or_default();
+                let p = if gen_range(0.0, 1.0) < 0.7 && !hot.is_empty() { hot[gen_range(0, hot.len())] } else { vec2(gen_range(0.0, sw), gen_range(0.0, sh)) };
+                Some((p, v, if gen_range(0.0, 1.0) < 0.05 { 30 } else { gen_range(0, 3) }))
             }
         };
         app.tch.fake = Some(at.map(|a| a.0));
+        touch::HOT.set(Some(vec![]));
         app.frame();
         if app.state != State::Play {
             app.start_game(Diff::Easy);
@@ -1347,6 +1355,9 @@ pub async fn thumb(app: &mut App, n: usize) {
         }
         for (k, on) in [app.panel.is_some(), app.hud.map, app.mode != Mode::None, app.side().is_some(), app.tch.more, app.paused].into_iter().enumerate() {
             seen[k] += on as usize;
+        }
+        if i % 250 == 249 && let Ok(shot) = std::env::var("LL_SHOT") {
+            get_screen_data().export_png(&format!("{shot}_{i:05}.png"));
         }
         if i % 40 == 0 {
             next_frame().await;

@@ -443,30 +443,45 @@ impl App {
     pub fn draw_status(&mut self) {
         let px = screen_width() - self.side_w();
         let mut msgs: Vec<(Ic, String, Color)> = vec![];
+        // on a phone a tap on a message goes to where it happens
+        let mut places: Vec<Option<(f32, f32)>> = vec![];
         {
             let g = self.g.as_ref().unwrap();
+            let home = g.ents.iter().find(|e| e.f == 0 && e.is(BT::Hq)).map(|e| (e.x, e.y));
+            // the attacker closest to home that can be seen
+            let seen = |f: usize| {
+                let h = home?;
+                g.ents.iter().filter(|e| e.f == f && !e.is_b() && g.can_see(e) && (f != POL || e.role == Role::Raid)).map(|e| (e.x, e.y)).min_by(|a, b| (a.0 - h.0).hypot(a.1 - h.1).total_cmp(&(b.0 - h.0).hypot(b.1 - h.1))).or(home)
+            };
             if let Some((f, _, _, n, _)) = g.raid_warn {
                 if g.raid_on_me() == Some(f) {
                     let ph = if g.ai[f].phase == 1 { "gathering" } else { "ATTACKING" };
                     let two = if g.ai[f].group2.is_empty() { "" } else { ", two groups" };
                     msgs.push((Ic::Warn, format!("RAID: {} - {} crew {}{}. Man the defenses!", fname(f), n, ph, two), BAD));
+                    places.push(seen(f));
                 }
             }
             let cops = g.police_raiding();
             if g.convoy.as_ref().is_some_and(|c| c.phase < 2) {
                 msgs.push((Ic::Shield, "The police captain is pulling up. He wants money.".into(), BLUE));
+                places.push(g.convoy.as_ref().map(|c| c.stop));
             } else if cops > 0 && g.mood >= 1 {
                 msgs.push((Ic::Shield, format!("Police raid: {} officers. Fight or bribe (Empire > Police)", cops), BLUE));
+                places.push(seen(POL));
             } else if let Some(j) = &g.joint {
                 msgs.push((Ic::Swords, if j.go { format!("Joint attack on {} in progress", fname(j.foe)) } else { format!("Joint attack with {} in {}s. J sends crew to the marker", fname(j.ally), j.t.ceil() as i32) }, ACID));
+                places.push(Some(if j.go { j.target } else { j.stage }));
             } else if let Some(f) = g.raid_on_me().filter(|_| msgs.is_empty()) {
                 msgs.push((Ic::Warn, format!("Raid incoming: {}", fname(f)), BAD));
+                places.push(seen(f));
             } else if g.calm_left() > 0.0 && msgs.is_empty() {
                 msgs.push((Ic::Check, format!("Calm for {}", clock(g.calm_left())), c(0x7fd8ff)));
+                places.push(None);
             }
             for op in &g.ops {
                 let st = match op.stage { 0 => "sneaking in", 1 => if op.caught { "SPOTTED" } else { "inside" }, _ => "coming home" };
                 msgs.push((Ic::Eye, format!("{} at {}: {}", game::Game::OP_NAMES[op.kind as usize], fname(op.foe), st), GOLD));
+                places.push(op.units.iter().find_map(|u| g.get(*u)).map(|e| (e.x, e.y)));
             }
         }
         let phone = touch::on();
@@ -491,10 +506,18 @@ impl App {
             self.ui.text(&ui9::clip(&self.ui, &s, r.w - 48.0, 15), r.x + 38.0, r.y + 22.0, 15, INK);
             y += 40.0;
         }
-        for (ic, m, col) in msgs.iter().take(if phone { 3 } else { 4 }) {
+        for ((ic, m, col), place) in msgs.iter().zip(places).take(if phone { 3 } else { 4 }) {
             let m = ui9::clip(&self.ui, m, room - 48.0, 15);
             let w = self.ui.measure(&m, 15) + 46.0;
             let r = Rect::new((lx + (room - w) / 2.0).round(), y, w, 28.0);
+            if let Some((x, y)) = place.filter(|_| phone && self.panel.is_none()) {
+                self.tch.covers(r);
+                if self.ui.click(grow(r, 2.0)).1 {
+                    (self.cx, self.cy) = (x, y);
+                    self.clamp_cam();
+                    self.play(Sfx::Click);
+                }
+            }
             let urgent = if *col == BAD { 0.5 + 0.5 * (self.t * 5.0).sin() } else { 0.0 };
             if *col == BAD {
                 halo(r, 14.0, 12.0, rgba(BAD, 0.12 + 0.2 * urgent));

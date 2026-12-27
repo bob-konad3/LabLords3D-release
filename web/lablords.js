@@ -132,9 +132,24 @@
     window.addEventListener("popstate", () => {
         if (!playing || !fingers()) return;
         history.pushState("game", "");
-        for (const kind of ["keydown", "keyup"]) setTimeout(() => canvas.dispatchEvent(new KeyboardEvent(kind, { code: "Escape" })), kind === "keyup" ? 60 : 0);
+        press("Escape");
     });
+    function press(code) {
+        canvas.dispatchEvent(new KeyboardEvent("keydown", { code }));
+        setTimeout(() => canvas.dispatchEvent(new KeyboardEvent("keyup", { code })), 120);
+    }
     for (const kind of ["gesturestart", "dblclick", "selectstart"]) document.addEventListener(kind, (e) => { if (fingers()) e.preventDefault(); });
+    // a good shake of the phone, and the crew dances (iPhones would ask first, so they go without)
+    let shook = 0, shakes = 0;
+    if (!apple) window.addEventListener("devicemotion", (e) => {
+        const a = e.acceleration;
+        if (!a || !tapped || Math.hypot(a.x || 0, a.y || 0, a.z || 0) < 17) return;
+        const now = performance.now();
+        if (now - shook < 120) return;
+        shakes = now - shook < 700 ? shakes + 1 : 1;
+        shook = now;
+        if (shakes === 4) { shakes = -12; press("KeyY"); }
+    });
     // the last frame before the page goes out of sight saves the game: phones close pages that nobody looks at
     function leave() {
         if (!wasm_exports || !wasm_memory || !fingers()) return;

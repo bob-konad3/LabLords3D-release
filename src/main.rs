@@ -1671,6 +1671,13 @@ impl App {
                 }
                 played[i] = true;
                 n += 1;
+                // felt as well as heard, on a phone that can
+                match s {
+                    Sfx::Boom => touch::buzz(35),
+                    Sfx::Alarm => touch::buzz(180),
+                    Sfx::Done => touch::buzz(18),
+                    _ => {}
+                }
                 if let Some(snd) = self.sfx.get(i) {
                     play_sound(snd, PlaySoundParams { looped: false, volume: if s == Sfx::Shot { 0.25 } else { 0.45 } * self.hud.vol[1] });
                 }
@@ -1688,6 +1695,7 @@ impl App {
             if web::leaving() && self.state == State::Play && self.g.as_ref().is_some_and(|g| g.decision.is_none()) {
                 self.autosave_after(5.0);
             }
+            self.welcome_back(web::leaving());
         }
         self.ui.mouse = mouse_position().into();
         self.ui.pressed = is_mouse_button_pressed(MouseButton::Left);

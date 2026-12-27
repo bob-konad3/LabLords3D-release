@@ -56,7 +56,9 @@ impl App {
     /// Where the speaker's portrait goes for a dialogue box: bottom left, taller than the box.
     pub fn talk_face(r: Rect) -> Rect {
         if touch::on() {
-            return Rect::new(r.x + 8.0, r.y + r.h - 8.0 - 95.0, 76.0, 95.0);
+            // (smaller where the box is narrow)
+            let w = if r.w < 480.0 { 56.0 } else { 76.0 };
+            return Rect::new(r.x + 8.0, r.y + r.h - 8.0 - w * 1.25, w, w * 1.25);
         }
         let w = (r.w * 0.3).clamp(110.0, 236.0).min((screen_height() - 120.0) * 0.4);
         Rect::new(r.x + 10.0, r.y + r.h - 10.0 - w * 1.25, w, w * 1.25)
@@ -93,7 +95,7 @@ impl App {
         let name = who_name(who);
         let phone = touch::on();
         let mut ns = if phone { 15 } else { 17u16 };
-        while ns > 12 && self.ui.measure_title(&name, ns) > tw - if phone { 170.0 } else { 0.0 } {
+        while ns > if phone { 9 } else { 12 } && self.ui.measure_title(&name, ns) > tw - if phone { 170.0 } else { 0.0 } {
             ns -= 1;
         }
         self.ui.title(&name, tx, r.y + 26.0, ns, accent);
@@ -103,7 +105,8 @@ impl App {
             cut -= 1;
         }
         if phone {
-            return self.ui.wrap(&text[..cut], tx, r.y + 51.0, tw, if self.ui.lines(text, tw, 16) > 3 { 14 } else { 16 }, INK);
+            let size = [16u16, 14, 13].into_iter().find(|s| self.ui.lines(text, tw, *s) as f32 * *s as f32 * 1.25 < r.h - 48.0).unwrap_or(12);
+            return self.ui.wrap(&text[..cut], tx, r.y + 51.0, tw, size, INK);
         }
         // smaller type when it would run into the buttons
         let size = if self.ui.lines(text, tw, 17) > 3 { 15 } else { 17 };
@@ -176,8 +179,9 @@ impl App {
         if step.cond > 0 && !done && !phone {
             self.ui.text_r("Do it to go on, or", r.x + r.w - 208.0, by + 20.0, 14, MUTED);
         }
+        let narrow = phone && r.w < 480.0;
         let nl = if i + 1 == TUT.len() { "Got it" } else if done { "Next (Enter)" } else if step.cond > 0 { "Skip" } else { "Next (Enter)" };
-        if self.ui.button(Rect::new(r.x + r.w - 200.0, by, 116.0, 30.0), nl, true, accent) || (is_key_pressed(KeyCode::Enter) && (done || step.cond == 0)) {
+        if self.ui.button(Rect::new(r.x + r.w - if narrow { 152.0 } else { 200.0 }, by, if narrow { 68.0 } else { 116.0 }, 30.0), nl, true, accent) || (is_key_pressed(KeyCode::Enter) && (done || step.cond == 0)) {
             next = true;
         }
         if self.ui.button(Rect::new(r.x + r.w - 78.0, by, 66.0, 30.0), "Close", true, rgba(MUTED, 0.3)) {

@@ -265,6 +265,7 @@ impl Ui {
     }
     /// Is the mouse on it, and was it just clicked? A click is used up.
     pub fn click(&mut self, r: Rect) -> (bool, bool) {
+        touch::hot(r);
         let hov = self.hover(r);
         let hit = hov && self.pressed;
         if hit && touch::on() {
