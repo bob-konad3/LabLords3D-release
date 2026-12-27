@@ -29,6 +29,7 @@ mod land;
 mod low;
 mod life;
 mod nav;
+mod neon;
 mod portraits;
 mod post;
 #[cfg(windows)]
@@ -2064,6 +2065,9 @@ async fn main() {
     if std::env::var("LL_SAVETEST").is_ok() {
         println!("save check: {}", app.save_check().map(|_| "ok".to_string()).unwrap_or_else(|e| format!("FAILED {e}")));
         return;
+    }
+    if std::env::var("LL_CITY").is_ok() {
+        return neon::shots(&std::env::var("LL_SHOT").unwrap_or_else(|_| "/tmp/ll".into())).await;
     }
     if let Some(secs) = test {
         let secs: f32 = secs.parse().unwrap_or(300.0);
