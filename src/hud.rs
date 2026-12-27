@@ -979,8 +979,12 @@ impl App {
         let max_n = if self.panel.is_some() || phone { 2 } else { 4 };
         // (on a phone they come down from the top, where no thumb is)
         let (left, room) = if phone { (phone_x, px - phone_x) } else { (left, room) };
-        if phone {
+        // (but not over the row of the Empire's tabs)
+        let down = phone && self.panel.is_none();
+        if down {
             ty = y0;
+        } else if phone {
+            ty = sh - 40.0 - touch::safe()[3];
         }
         for (s, bad, age) in g.toasts.iter().rev().take(max_n) {
             let a = if *age > 4.0 { (4.5 - age) / 0.5 } else { smooth(age / 0.2) };
@@ -992,7 +996,7 @@ impl App {
             fill(Rect::new(r.x + 5.0, r.y + 7.0, 3.0, 18.0), 1.5, rgba(col, a), rgba(col, a));
             icon(if *bad { Ic::Warn } else { Ic::Check }, r.x + 21.0, r.y + 16.0, 14.0, rgba(col, a));
             self.ui.text(s, r.x + 36.0, r.y + 21.5, 16, rgba(if *bad { c(0xffc4c9) } else { INK }, a));
-            ty += if phone { 37.0 } else { -38.0 };
+            ty += if down { 37.0 } else { -38.0 };
         }
     }
 
