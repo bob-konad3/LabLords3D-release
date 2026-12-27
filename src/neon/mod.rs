@@ -165,7 +165,9 @@ const NEWS: [&str; 13] = ["QUILL HACKED THIS SIGN", "BEAKER THE CAT MISSING? NO.
 struct Board {
     px: Vec<u8>,
     last: i32,
-    cash: u32,
+    cash: u64,
+    /// who the news is about: the leader picked in the menu
+    boss: String,
 }
 impl Board {
     fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, col: u32) {
@@ -191,19 +193,25 @@ impl Board {
             return false;
         }
         self.last = f;
-        self.cash += (rnd(f, 3, 0) * 9.0) as u32;
+        self.cash += (rnd(f, 3, 0) * 9.0) as u64;
         self.rect(0, 0, BOARD.0 as i32, BOARD.1 as i32, 0x05030c);
         let k = t % 34.0;
         if k > 24.5 {
-            let s = NEWS[(t / 34.0) as usize % NEWS.len()];
+            let n = (t / 34.0) as usize;
+            // (every other time it is about you)
+            let own = ["SEEN BUYING SUSPICIOUSLY MANY FLASKS", "DENIES OWNING THE CITY. YET.", "VOTED BEST DRESSED ON THE BLOCK", "SAYS THE CAT DID IT"][n / 2 % 4];
+            let own = format!("{} {own}", self.boss);
+            let s = if n % 2 == 0 && !self.boss.is_empty() { own.as_str() } else { NEWS[n % NEWS.len()] };
             self.rect(0, 48, 192, 14, 0xff1f3a);
             self.text("CITY NEWS", None, 50, 2, 0xffffff);
             let w = s.len() as f32 * 20.0;
             self.text(s, Some((192.0 - (k - 24.5) / 9.5 * (w + 192.0)) as i32), 67, 5, 0xffd84a);
         } else if k > 12.0 {
-            let s: String = self.cash.to_string();
+            let digits = self.cash.to_string();
+            let s: String = digits.char_indices().flat_map(|(i, d)| [(i > 0 && (digits.len() - i) % 3 == 0).then_some(','), Some(d)]).flatten().collect();
+            let k = (184 / (s.len() as i32 * 4 + 3)).clamp(2, 6);
             self.text("CASH", None, 51, 2, 0xffc63d);
-            self.text(&format!("${},{}", &s[..s.len() - 3], &s[s.len() - 3..]), None, 64, 6, 0x6bff3a);
+            self.text(&format!("${s}"), None, 79 - k * 5 / 2, k, 0x6bff3a);
         } else {
             self.text("OWN THE", None, 51, 3, 0x35e8ff);
             self.text("CITY", None, 69, 5, 0xff4ae0);
@@ -448,8 +456,9 @@ impl Pipes {
     }
 }
 
-/// The sign's four shapes, in the colours of the wallpaper.
-fn sign(s: &mut Still) {
+/// The sign's four shapes, in the colours of the wallpaper. Gives how many corners the first word has.
+fn sign(s: &mut Still) -> usize {
+    let mut words = [0; 2];
     let mut at = 0;
     let mut take = |n: usize| {
         at += n;
@@ -468,8 +477,10 @@ fn sign(s: &mut Still) {
                 s.v.push(Corner { p: [p[0] * scale - wide * scale / 2.0, p[1] * scale + y0, p[2] + z], n, c: col, f: [500.0; 4], m: [1.0, if face { k } else { k * 0.4 }, 0.0, anim] });
             }
             s.ix.extend(take(ni * 2).chunks(2).map(|b| first + int(b) as u32));
+            words[(scale < 0.63) as usize] += nv;
         }
     }
+    words[0]
 }
 
 impl Gpu {
@@ -681,7 +692,7 @@ impl Neon {
         let ctx = unsafe { get_internal_gl().quad_context };
         let gpu = Gpu::new(ctx, &city)?;
         let of = crate::defs::biome();
-        Some(Neon { city, cast: Cast::new(), flask: Flask::new(), led: Board { px: vec![0; BOARD.0 * BOARD.1 * 4], last: -1, cash: 62403 }, gpu, plan: None, bright: true, chain: None, out: None, painted: None, frost: vec![], t: 40.0, mood: mood(of), of, dip: 0.0, bands: [0.3; 16], eye: Vec2::ZERO, mouse: (Vec2::ZERO, 9.0), resize: 0.0, worse: 0, clock: (0.0, 0) })
+        Some(Neon { city, cast: Cast::new(), flask: Flask::new(), led: Board { px: vec![0; BOARD.0 * BOARD.1 * 4], last: -1, cash: 62403, boss: String::new() }, gpu, plan: None, bright: true, chain: None, out: None, painted: None, frost: vec![], t: 40.0, mood: mood(of), of, dip: 0.0, bands: [0.3; 16], eye: Vec2::ZERO, mouse: (Vec2::ZERO, 9.0), resize: 0.0, worse: 0, clock: (0.0, 0) })
     }
     /// What to draw and how big, for this size of window.
     fn plan(&self) -> Plan {
@@ -984,8 +995,8 @@ impl Neon {
 }
 
 // ---------- for the rest of the game ----------
-/// Draw the city over the whole window and let `dt` seconds go by there. False when this computer cannot.
-pub fn draw(dt: f32) -> bool {
+/// Draw the city over the whole window, `a` 0..1 of it, and let `dt` seconds go by there. False when this computer cannot.
+pub fn draw(dt: f32, a: f32) -> bool {
     if !wake() {
         return false;
     }
@@ -994,7 +1005,7 @@ pub fn draw(dt: f32) -> bool {
         n.frame(dt);
         let (sw, sh) = (screen_width(), screen_height());
         let Some(out) = &n.out else { return false };
-        draw_texture_ex(&out.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: true, ..Default::default() });
+        draw_texture_ex(&out.texture, 0.0, 0.0, Color::new(1.0, 1.0, 1.0, a), DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: true, ..Default::default() });
         if n.dip > 0.0 {
             draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.03, 0.01, 0.08, smooth(n.dip)));
         }
@@ -1030,6 +1041,102 @@ pub fn frost() -> Option<Texture2D> {
         _ => None,
     })
 }
+/// The sign's words on one line as a picture with a glow, drawn once: edges stay smooth at every graphics level.
+fn paint_logo() -> Image {
+    let mut s = Still::default();
+    let lab = sign(&mut s);
+    // (each word goes back to its own size, side by side)
+    const K: f32 = 1.5;
+    const FINE: usize = 3;
+    let (w, h) = (((LAB + SPACE + LORDS + PAD * 2.0) * K) as usize, ((72.0 + PAD * 2.0) * K) as usize);
+    let (fw, fh) = (w * FINE, h * FINE);
+    let mut shape = vec![[0.0f32; 4]; fw * fh];
+    let mut glow = vec![[0.0f32; 4]; w * h];
+    let show = |v: C3| v.map(|v| clamp(v).powf(1.0 / 2.2));
+    for t in s.ix.chunks(3) {
+        let lab = (t[0] as usize) < lab;
+        let t = [0, 1, 2].map(|i| &s.v[t[i] as usize]);
+        if t.iter().any(|v| v.n[2] < 0.5) {
+            continue;
+        }
+        let p = t.map(|v| {
+            let (k, x, y) = if lab { (0.66, LAB / 2.0, 106.0) } else { (0.6, LAB + SPACE + LORDS / 2.0, 57.0) };
+            vec2(v.p[0] / k + x + PAD, 72.0 + PAD - (v.p[1] - y) / k) * K * FINE as f32
+        });
+        let (lo, hi) = (p[0].min(p[1]).min(p[2]), p[0].max(p[1]).max(p[2]));
+        let side = |a: Vec2, b: Vec2, q: Vec2| (b - a).perp_dot(q - a);
+        let area = side(p[0], p[1], p[2]);
+        for y in lo.y.floor().max(0.0) as usize..(hi.y.ceil() as usize).min(fh) {
+            for x in lo.x.floor().max(0.0) as usize..(hi.x.ceil() as usize).min(fw) {
+                let q = vec2(x as f32 + 0.5, y as f32 + 0.5);
+                let e = [side(p[1], p[2], q), side(p[2], p[0], q), side(p[0], p[1], q)].map(|e| e / area);
+                if e.iter().all(|e| *e >= -1e-4) {
+                    let col = show([0, 1, 2].map(|i| (0..3).map(|k| t[k].c[i] * e[k]).sum()));
+                    shape[y * fw + x] = [col[0], col[1], col[2], 1.0];
+                }
+            }
+        }
+    }
+    let mut px = vec![[0.0f32; 4]; w * h];
+    for (i, o) in px.iter_mut().enumerate() {
+        for a in 0..FINE * FINE {
+            let q = shape[(i / w * FINE + a / FINE) * fw + i % w * FINE + a % FINE];
+            (0..4).for_each(|k| o[k] += q[k] / (FINE * FINE) as f32);
+        }
+        // the light around it has the colour of the tubes
+        let col = show(c(if (i % w) as f32 / K < PAD + LAB + SPACE / 2.0 { 0x4aff1e } else { 0xff1fa8 }));
+        glow[i] = [col[0] * o[3], col[1] * o[3], col[2] * o[3], o[3]];
+    }
+    for (st, len) in [(1, w), (w, h)].repeat(3) {
+        const R: isize = 7;
+        let was = glow.clone();
+        for (i, o) in glow.iter_mut().enumerate() {
+            let at = (i / st % len) as isize;
+            *o = [0.0; 4];
+            for d in -R..=R {
+                if (0..len as isize).contains(&(at + d)) {
+                    let q = was[(i as isize + d * st as isize) as usize];
+                    (0..4).for_each(|k| o[k] += q[k] / (R * 2 + 1) as f32);
+                }
+            }
+        }
+    }
+    let mut img = Image::gen_image_color(w as u16, h as u16, BLANK);
+    for (i, (p, g)) in px.iter().zip(&glow).enumerate() {
+        let k = 1.0 - p[3];
+        let a = p[3] + g[3] * 0.85 * k;
+        let v = |i: usize| ((p[i] + g[i] * 0.85 * k) / a.max(0.001)).min(1.0);
+        img.set_pixel((i % w) as u32, (i / w) as u32, Color::new(v(0), v(1), v(2), a));
+    }
+    img
+}
+/// The width of the two words, the space between them and the room for the glow, in units of the lettering (72 high).
+const LAB: f32 = 215.0;
+const LORDS: f32 = 357.1;
+const SPACE: f32 = 26.0;
+const PAD: f32 = 26.0;
+/// LAB LORDS in lights: `x` is its left edge, `y` where the letters stand, `h` their height. Gives the width.
+pub fn logo(x: f32, y: f32, h: f32) -> f32 {
+    thread_local! {
+        static PIC: std::cell::OnceCell<Texture2D> = const { std::cell::OnceCell::new() };
+    }
+    let k = h / 72.0;
+    let tex = PIC.with(|p| {
+        p.get_or_init(|| {
+            let t = Texture2D::from_image(&paint_logo());
+            t.set_filter(FilterMode::Linear);
+            t
+        })
+        .clone()
+    });
+    let size = vec2(LAB + SPACE + LORDS + PAD * 2.0, 72.0 + PAD * 2.0) * k;
+    draw_texture_ex(&tex, x - PAD * k, y - (72.0 + PAD) * k, WHITE, DrawTextureParams { dest_size: Some(size), ..Default::default() });
+    (LAB + SPACE + LORDS) * k
+}
+/// How high the letters can be to fit in `w`.
+pub fn logo_fit(w: f32, most: f32) -> f32 {
+    most.min(w / (LAB + SPACE + LORDS) * 72.0)
+}
 /// LL_CITY: pictures of the city alone, at `t` seconds, in every world.
 pub async fn shots(shot: &str) {
     let t: f32 = std::env::var("LL_CITY").ok().and_then(|v| v.parse().ok()).unwrap_or(46.0);
@@ -1046,13 +1153,25 @@ pub async fn shots(shot: &str) {
             }
             clear_background(BLACK);
             let t0 = miniquad::date::now();
-            println!("city {b}: {} {:.0} ms", draw(1.0 / 30.0), (miniquad::date::now() - t0) * 1000.0);
+            println!("city {b}: {} {:.0} ms", draw(1.0 / 30.0, 1.0), (miniquad::date::now() - t0) * 1000.0);
             if k == 59 {
                 get_screen_data().export_png(&format!("{shot}_city{b}.png"));
             }
             next_frame().await;
         }
     }
+}
+/// What the LED boards of the city tell: the leader picked in the menu, and the money in the newest saved game.
+pub fn tell(boss: &str, cash: Option<f32>) {
+    CITY.with_borrow_mut(|s| {
+        let State::On(n) = s else { return };
+        if n.led.boss != boss {
+            n.led.boss = boss.to_string();
+            if let Some(m) = cash {
+                n.led.cash = m.max(0.0) as u64;
+            }
+        }
+    })
 }
 /// Fireworks above this spot in the window, and the crew cheers.
 pub fn firework(at: Vec2) {
