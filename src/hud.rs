@@ -6,7 +6,7 @@ use crate::theme::{BLUE, DIM, GOLD, MUTED};
 use std::sync::mpsc::{channel, Receiver};
 
 /// Shown on the title screen and the menu.
-pub const VERSION: &str = "v3.1 - Everybody Moves";
+pub const VERSION: &str = "v3.2 - Pocket City";
 /// Pixels along one side of the painted map.
 const MAP_PX: usize = 640;
 
