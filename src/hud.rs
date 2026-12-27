@@ -1439,7 +1439,13 @@ pub fn draw_loading(title: &Font, body: &Font, p: f32, dt: f32) {
     crate::theme::neon(true);
     clear_background(BLACK);
     city_or_skyline(dt, 1.0);
-    foot(title, body, DOING[((p * DOING.len() as f32) as usize).min(DOING.len() - 1)], Some(p), get_time() as f32);
+    // (in a browser the page has filled the first half of the bar)
+    let q = if WEB { 0.5 + p * 0.5 } else { p };
+    foot(title, body, DOING[((p * DOING.len() as f32) as usize).min(DOING.len() - 1)], Some(q), get_time() as f32);
+    #[cfg(target_arch = "wasm32")]
+    if p > 0.0 {
+        web::shown();
+    }
 }
 
 /// LL_CITY: pictures of the neon city in every world (LL_CITY is the second it is at), and of all that is shown in front of it.

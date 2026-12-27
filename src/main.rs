@@ -1989,7 +1989,18 @@ async fn main() {
             #[cfg(not(target_arch = "wasm32"))]
             let ready = made.try_iter();
             for bytes in ready {
-                if let Ok(s) = load_sound_from_bytes(&bytes).await {
+                // (a browser takes a few frames to take a sound in, and those need a picture too)
+                let mut taken = std::pin::pin!(load_sound_from_bytes(&bytes));
+                let sound = loop {
+                    match taken.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())) {
+                        std::task::Poll::Ready(s) => break s,
+                        std::task::Poll::Pending => {
+                            hud::draw_loading(&title, &body, k as f32 / N as f32, get_frame_time().min(0.05));
+                            next_frame().await;
+                        }
+                    }
+                };
+                if let Ok(s) = sound {
                     match k {
                         0..12 => sfx.push(s),
                         k if k < N - 6 => amb.push(s),
